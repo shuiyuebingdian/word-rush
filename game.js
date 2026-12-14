@@ -1,11 +1,14 @@
 const keys = [['A','S','D','F'],['J','K','L',';']]
 const sides = ['left','right']
-const config = {topic:'全部', mode:'英选中', hp:1200, seconds:10, speak:false, play:'双人对战'}
+const freePlay = {topic:'全部',mode:'英选中',hp:1200,seconds:10,speak:false,play:'双人对战',difficulty:2,wins:1}
+let config=freePlay
 let stage=1
-config.difficulty=2
+const scores=[0,0]
+const series=()=>!solo()&&config.wins===2
+const scoreText=()=>scores.join(' : ')
 const solo=()=>config.play!=='双人对战'
 const campaign=()=>config.play==='单人闯关'
-const level=()=>campaign()?stage:config.difficulty
+const level=()=>config.difficulty
 const shuffled = list => {
   const a = [...list]
   for(let i=a.length-1;i>0;i--){
@@ -53,7 +56,8 @@ const heroes = [
   ['闪驰','BOLT','极光冲刺','#ffb31a']
 ]
 const picks=[0,1], names=['','']
-const hero=i=>heroes[picks[i]]
+const heroId=i=>i===1&&campaign()?config.rival:picks[i]
+const hero=i=>heroes[heroId(i)]
 const sprite=id=>`<div class="sprite" style="--x:${id%3*50}%;--y:${id>=3?100:0}%"></div>`
 function escapeText(s){
   return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')

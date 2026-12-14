@@ -50,6 +50,7 @@ function help(){
   dialog.innerHTML=`<h2>怎么玩</h2><p>两边各答各的题，先把对方血量打到 0 就赢。按对应键或点选项作答。</p>
   <p>左边用 A S D F，右边用 J K L 和分号。双人可同时操作。单人用左边。</p>
   <p>连对依次造成 100、150、220 点伤害。答错或超时会断连，还会让对手恢复 100 点血。</p>
+  <p>血量降至 35% 或以下时，答对可激活护盾，下一次受击最多抵消 150 点伤害。每人每局一次。</p>
   <p>每答对一题亮一格，集满三格自动追加 300 伤害。答错保留能量。按 Esc 可暂停。</p>
   <button class="gold" onclick="this.closest('dialog').close()">知道了</button>`
   dialog.onclose=()=>dialog.remove()
@@ -64,13 +65,14 @@ function page(html,type='page'){
   window.scrollTo(0,0)
 }
 function home(){
+  config=freePlay
   page(`<header><div class="brand">${icon('bolt')} WORD <b>RUSH</b></div>${toolsBar()}</header>
   <div class="launch">
     <div class="logo"><div class="league">高 考 英 语　 ·　 词 汇 挑 战</div>
     <h1 data-title="单词擂台">单词擂台</h1>
     <div class="english"><i></i>WORD RUSH<i></i></div></div>
     <div class="actions"><button aria-label="双人对战" class="gold mainplay" onclick="setup('双人对战')"><span class="vs">VS</span>双人对战 ${icon('next')}</button>
-    <div class="modes"><button onclick="setup('挑战电脑')">${icon('bot')}挑战电脑</button><button onclick="setup('单人闯关')">${icon('cup')}单人闯关</button></div>
+    <div class="modes"><button onclick="setup('挑战电脑')">${icon('bot')}挑战电脑</button><button aria-label="单人闯关" onclick="routeMap()">${icon('cup')}单人闯关${totalStars()?`<span class="badge">★ ${totalStars()}</span>`:''}</button></div>
     <button class="library" onclick="library()">${icon('book')}高考词库 <span>${words.length} 词</span></button></div>
   </div>
   <footer>${keys.map((row,i)=>`<div class="${sides[i]}"><b>P${i+1}</b>${row.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('<span>同屏对战 · 各自答题</span>')}</footer>`,'home')
@@ -90,8 +92,9 @@ function setup(play=config.play){
     <section class="panel"><small>01　WORD BANK</small><h2>高考词汇</h2>
     ${choices('topic',categories.map(t=>[t,(t==='全部'?'全部主题':t)+'<span>'+(t==='全部'?words.length:words.filter(x=>x.topic===t).length)+' 词</span>']))}
     <p>自编高考常见词练习包，开局自动洗牌。</p>
+    ${!solo()?'<h3>赛制</h3>'+choices('wins',[[1,'一局定胜负'],[2,'三局两胜']])+'<p>'+(series()?'先赢两局拿下系列赛，平局加赛。':'一局分胜负，赛后可以立即再战。')+'</p>':''}
     ${play==='挑战电脑'?'<h3>电脑难度</h3>'+choices('difficulty',[[1,'入门'],[2,'标准'],[3,'高手']]):''}
-    ${campaign()?'<h3>三关挑战</h3><p>从第一关开始，每过一关对手会变快。失败可以重试当前关。</p>':''}</section>
+    </section>
     <section class="panel"><small>02　MATCH RULES</small><h2>对战规则</h2>
     <h3>题型</h3>${choices('mode',['英选中','中选英','看图','混合'].map(x=>[x,x]))}
     <p>${['看图','混合'].includes(config.mode)?'优先出图题，无图时改为英选中。':'双方独立出题，答对即可攻击。'}</p>
@@ -123,6 +126,12 @@ function speak(p){
   speechSynthesis.speak(u)
 }
 function heroPanel(i){
+  if(i&&campaign())return `<section class="panel team right boss">
+    <div class="heroIntro"><div><small>${stage===courses.length?'BOSS':'STAGE 0'+stage} / 守关者</small><h2>${hero(1)[0]}</h2><em>${hero(1)[1]}</em><p>${icon('bolt')}${hero(1)[2]}</p></div>${sprite(config.rival)}</div>
+    <h3>第 ${stage} 关 · ${config.name}</h3>
+    <p>${config.topic==='全部'?'全部主题':config.topic} · ${config.mode} · ${config.seconds} 秒 / 题 · ${config.hp} HP</p>
+    <p>挑战三星　获胜 · 正确率 ≥80% · 连对 5 题</p>
+    </section>`
   return `<section class="panel team ${sides[i]}">
     <div class="heroIntro"><div><small>P${i+1} / ${i&&config.play!=='双人对战'?'电脑':'玩家'}</small><h2>${hero(i)[0]}</h2>
     <em>${hero(i)[1]}</em><p>${icon('bolt')}${hero(i)[2]}</p></div>${sprite(picks[i])}</div>
@@ -132,6 +141,6 @@ function heroPanel(i){
 }
 function pick(i,id){picks[i]=id;$$('.team')[i].outerHTML=heroPanel(i)}
 function selectHeroes(){
-  page(`${heading('选择英雄','setup()')}<div class="duo heroes">${heroPanel(0)}${heroPanel(1)}</div><div class="foot"><button class="gold next" onclick="start()">开战 ${icon('next')}</button></div>`)
+  page(`${heading('选择英雄',campaign()?'routeMap()':'setup()')}<div class="duo heroes">${heroPanel(0)}${heroPanel(1)}</div><div class="foot"><button class="gold next" onclick="newMatch()">开战 ${icon('next')}</button></div>`)
 }
 

@@ -2,19 +2,23 @@ const app = document.querySelector('#app')
 let pool, players, phase, frame, last, countdown, skillTime
 const $ = s => app.querySelector(s)
 const $$ = s => [...app.querySelectorAll(s)]
+function newMatch(){
+  scores.fill(0)
+  start()
+}
 function start(){
   cancelAnimationFrame(frame)
   window.scrollTo(0,0)
   window.speechSynthesis?.cancel()
   tone(440,.28,920)
   pool = words.filter(w=>config.topic==='全部'||w.topic===config.topic)
-  players = sides.map(()=>({deck:[],retry:[],misses:new Map(),log:[],hp:config.hp,combo:0,max:0,energy:0,total:0,hits:0,damage:0,lock:0}))
+  players = sides.map(()=>({deck:[],retry:[],misses:new Map(),log:[],hp:config.hp,guardUsed:false,guard:false,combo:0,max:0,energy:0,total:0,hits:0,damage:0,lock:0}))
   players.forEach(newQuestion)
-  app.innerHTML = `<div class="battle">
-    <div class="stadium"><div class="hud">${hud(0)}<button class="pause" aria-label="暂停" onclick="pause()">Ⅱ</button>${hud(1)}</div>
-    <div class="racers">${sides.map((s,i)=>`<div class="racer ${s}">${sprite(picks[i])}</div>`).join('')}</div></div>
+  app.innerHTML = `<div class="battle ${solo()?'solo':''}">
+    <div class="stadium"><div class="hud">${hud(0)}<div class="centerHud"><button class="pause" aria-label="暂停" onclick="pause()">Ⅱ</button>${series()?`<div class="score">${scoreText()}</div>`:''}</div>${hud(1)}</div>
+    <div class="racers">${sides.map((s,i)=>`<div class="racer ${s}">${sprite(heroId(i))}<div class="guardLabel"></div></div>`).join('')}</div></div>
     <div class="duo boards">${players.map(card).join('')}</div>
-    <div class="rules">${campaign()?`第 ${stage} / 3 关　·　`:''}连对伤害 100 → 150 → 220　·　答错或超时给对方回血 100　·　答对 3 题自动放大招</div>
+    <div class="rules">${campaign()?`第 ${stage} / ${courses.length} 关 · ${config.name}　·　`:''}连对 100 → 150 → 220　·　答错或超时给对方回血 100　·　答对 3 题放大招</div>
     <div class="overlay"></div></div>`
   phase='count'
   countdown=3000
@@ -52,7 +56,7 @@ function resolve(i){
   p.lock=ok?560:1050
   const other=players[1-i]
   if(ok){
-    tone(530,.2,980)
+    tone(450+Math.min(4,p.combo)*85,.2,970+Math.min(4,p.combo)*135)
     p.hits++
     p.energy++
     $$('.racer')[i].animate([{translate:'0'},{translate:(i?'-':'')+'7vw -1vh'},{translate:'0'}],330)
@@ -72,7 +76,9 @@ function resolve(i){
     if(j===p.correct) b.classList.add('good')
     else if(j===p.pick) b.classList.add('bad')
   })
-  board.querySelector('.feedback').textContent=ok?'正确':(p.pick===-1?'超时':'答错')+' · '+p.word.en+' '+p.word.zh
+  board.querySelector('.feedback').textContent=ok?
+    (p.combo>1?p.combo+' 连击！':'答对了！')+(p.energy===2?' 再答对一题放大招':''):
+    (p.pick===-1?'超时':'答错')+' · '+p.word.en+' '+p.word.zh
 }
 function tick(now){
   const dt=Math.max(0,now-last)
@@ -117,18 +123,28 @@ function tick(now){
         p.think-=dt
         if(p.think<=0) p.pick=Math.random()<[0,.54,.72,.89][level()]?p.correct:(p.correct+1+Math.floor(3*Math.random()))%4
       }
-      if(!p.lock && p.pick!==null) resolve(i)
+      // 同帧先确定双方护盾，再结算伤害，避免先处理的一方占优。
+      if(!p.lock && p.pick===p.correct && canGuard(p)){
+        p.guardUsed=p.guard=true
+        tone(680,.48,1550)
+      }
       const time=config.seconds?Math.ceil(p.time/1000)+' s':'∞'
       const el=$$('.seconds')[i]
+      if(config.seconds){
+        const ratio=p.time/(config.seconds*1000)
+        el.style.setProperty('--time',ratio)
+        el.classList.toggle('urgent',p.time<=2500)
+      }
       if(el.textContent!==time) el.textContent=time
     })
+    players.forEach((p,i)=>{if(!p.lock && p.pick!==null) resolve(i)})
     updateHud()
     if(players.some(p=>p.energy===3)){
       phase='skill'
       skillTime=1080
       tone(170,.85,1320)
       $('.overlay').innerHTML=players.map((p,i)=>p.energy===3?
-        `<div class="burst ${sides[i]}" style="--accent:${hero(i)[3]}">${sprite(picks[i])}<div><small>P${i+1} / ${hero(i)[1]}　 +300</small>${hero(i)[2]}</div></div>`:'').join('')
+        `<div class="burst ${sides[i]}" style="--accent:${hero(i)[3]}">${sprite(heroId(i))}<div><small>P${i+1} / ${hero(i)[1]}　 +300</small>${hero(i)[2]}</div></div>`:'').join('')
     }else if(players.some(p=>!p.hp)) knockout()
   }
   frame=requestAnimationFrame(tick)
@@ -136,6 +152,7 @@ function tick(now){
 function hud(i){
   return `<div class="status ${sides[i]}"><div class="line"><b>P${i+1}　${playerName(i)}</b><span class="hp"></span></div><div class="track"><div></div></div><div class="line"><strong></strong><em></em></div></div>`
 }
+const canGuard=p=>!p.guardUsed && p.hp>0 && p.hp<=config.hp*.35
 function updateHud(){
   $$('.status').forEach((el,i)=>{
     const p=players[i], text=p.hp+' / '+config.hp
@@ -143,6 +160,13 @@ function updateHud(){
       el.querySelector('.hp').textContent=text
       el.querySelector('.track div').style.width=(100*p.hp/config.hp)+'%'
     }
+    const racer=$$('.racer')[i], label=racer.querySelector('.guardLabel')
+    const guardText=p.guard?'护盾 · 减伤 150':canGuard(p)?'答对开启护盾':''
+    if(label.textContent!==guardText){
+      label.textContent=guardText
+      racer.classList.toggle('shielded',p.guard)
+    }
+    el.classList.toggle('critical',p.hp<=config.hp*.35)
     const charge='◆'.repeat(p.energy)+'◇'.repeat(3-p.energy)
     if(el.querySelector('strong').textContent!==charge) el.querySelector('strong').textContent=charge
     const combo='COMBO × '+p.combo
@@ -150,17 +174,21 @@ function updateHud(){
   })
 }
 function damage(i,value){
-  const other=players[1-i], amount=Math.min(other.hp,value)
+  const other=players[1-i]
+  if(other.hp<=0) return
+  const blocked=other.guard?Math.min(value,150):0
+  other.guard=false
+  const amount=Math.min(other.hp,value-blocked)
   other.hp-=amount
   players[i].damage+=amount
   const target=$$('.racer')[1-i].querySelector('.sprite')
   target.animate([{filter:'brightness(2.6)',translate:'-8px'},{translate:'9px'},{translate:'-4px'},{filter:'brightness(1)',translate:'0'}],360)
-  float(1-i,'−'+amount)
+  float(1-i,blocked?(amount?'格挡 · −'+amount:'完全格挡'):'−'+amount)
 }
 function float(i,text){
   const box=document.createElement('b')
   box.textContent=text
-  box.className='points'
+  box.className='points'+(text.includes('格挡')?' blocked':text.startsWith('+')?' healed':'')
   box.onanimationend=()=>box.remove()
   $$('.racer')[i].append(box)
 }
@@ -185,32 +213,42 @@ function knockout(){
 }
 function end(){
   const winner=players[0].hp===players[1].hp?-1:players[0].hp>0?0:1
-  let action='<button class="gold next" onclick="start()">再来一局</button>'
+  let action='<button class="gold next" onclick="newMatch()">再来一局</button>'
+  let heading=winner<0?'精彩平局':'P'+(winner+1)+' · '+playerName(winner)+' 获胜！'
+  if(series()){
+    if(winner>=0) scores[winner]++
+    if(scores.includes(2)){
+      heading='P'+(winner+1)+' · '+playerName(winner)+' 拿下系列赛！'
+      action='<button class="gold next" onclick="newMatch()">再战一场</button>'
+    }else{
+      action=`<button class="gold next" onclick="start()">${winner<0?'平局加赛':scores.every(Boolean)?'进入决胜局':'下一局'}</button>`
+    }
+  }
   if(campaign()){
     if(winner!==0) action='<button class="gold next" onclick="start()">重试本关</button>'
-    else if(stage<3) action='<button class="gold next" onclick="advance()">继续闯关</button>'
-    else action='<button class="gold next" onclick="home()">完成闯关</button>'
+    else if(stage<courses.length) action='<button class="gold next" onclick="advance()">继续闯关</button>'
+    else action='<button class="gold next" onclick="routeMap()">完成闯关</button>'
   }
   recordMatch()
   tone(360,.75,1080)
-  page(`<div class="finish"><small>${winner<0?'DRAW':'VICTORY'}</small>
-    <h1>${winner<0?'精彩平局':'P'+(winner+1)+' · '+playerName(winner)+' 获胜！'}</h1>
-    <p>${campaign()?`闯关进度 ${stage} / 3`:config.play}　/　${config.topic==='全部'?'全部主题':config.topic}　/　${config.mode}</p></div>
+  page(`<div class="finish"><small>${winner<0?'DRAW':solo()&&winner===1?'DEFEAT':'VICTORY'}</small>
+    <h1>${heading}</h1>
+    ${series()?`<div class="seriesScore">P1　<b>${scoreText()}</b>　P2 <span>三局两胜</span></div>`:''}
+    <p>${campaign()?`第 ${stage} / ${courses.length} 关 · ${config.name}`:config.play}　/　${config.topic==='全部'?'全部主题':config.topic}　/　${config.mode}</p>${campaign()?stageResult(winner):''}</div>
     <div class="duo results">${players.map((p,i)=>summary(p,i,winner)).join('')}</div>
     <div class="foot">${action}
-    <button onclick="setup()">换人换词</button>${Object.values(historyBook).some(r=>r.miss)?'<button onclick="practice()">复习错词</button>':''}<button onclick="home()">回首页</button></div>`)
+    ${campaign()?'<button onclick="routeMap()">关卡地图</button>':'<button onclick="setup()">换人换词</button>'}${Object.values(historyBook).some(r=>r.miss)?'<button onclick="practice()">复习错词</button>':''}<button onclick="home()">回首页</button></div>`)
   phase='result'
 }
 
 function advance(){
-  stage++
-  picks[1]=(picks[1]+1)%heroes.length
+  loadCourse(stage+1)
   start()
 }
 function summary(p,i,winner){
   const accuracy=p.total?Math.round(100*p.hits/p.total):0
   return `<section class="panel result ${sides[i]} ${winner===i?'won':''}">
-    <div class="who">${sprite(picks[i])}<div><small>P${i+1} ${winner===i?' / WIN':''}</small><h2>${playerName(i)}</h2></div>
+    <div class="who">${sprite(heroId(i))}<div><small>P${i+1} ${winner===i?' / WIN':''}</small><h2>${playerName(i)}</h2></div>
     <div class="rate">${accuracy}%<span>正确率</span></div></div>
     <div class="stats">${[['答对',p.hits+' / '+p.total],['最高连击',p.max],['有效伤害',p.damage],['剩余血量',p.hp]].map(([s,n])=>`<div>${s}<strong>${n}</strong></div>`).join('')}</div>
     ${wrongList(p)}
