@@ -14,7 +14,7 @@ function start(){
   pool = words.filter(w=>config.topic==='全部'||w.topic===config.topic)
   players = sides.map(()=>({deck:[],retry:[],misses:new Map(),log:[],hp:config.hp,guardUsed:false,guard:false,combo:0,max:0,energy:0,total:0,hits:0,damage:0,lock:0}))
   players.forEach(newQuestion)
-  app.innerHTML = `<div class="battle ${solo()?'solo':''}">
+  app.innerHTML = `<div class="battle ${solo()?'solo':'duel'}">
     <div class="stadium"><div class="hud">${hud(0)}<div class="centerHud"><button class="pause" aria-label="暂停" onclick="pause()">Ⅱ</button>${series()?`<div class="score">${scoreText()}</div>`:''}</div>${hud(1)}</div>
     <div class="racers">${sides.map((s,i)=>`<div class="racer ${s}">${sprite(heroId(i))}<div class="guardLabel"></div></div>`).join('')}</div></div>
     <div class="duo boards">${players.map(card).join('')}</div>
@@ -35,7 +35,15 @@ function submit(i,j){
 }
 app.addEventListener('click',e=>{
   const button=e.target.closest('[data-option]')
-  if(button) submit(+button.dataset.side,+button.dataset.option)
+  if(button && (e.pointerType!=='touch'||!button.closest('.duel'))) submit(+button.dataset.side,+button.dataset.option)
+})
+app.addEventListener('pointerup',e=>{
+  if(e.pointerType!=='touch') return
+  const button=e.target.closest('.duel [data-option]:enabled')
+  // 触点离开原按钮或题板已换题时，不提交这次触摸。
+  if(button?.hasPointerCapture(e.pointerId) && button.contains(document.elementFromPoint(e.clientX,e.clientY))){
+    submit(+button.dataset.side,+button.dataset.option)
+  }
 })
 document.addEventListener('keydown',e=>{
   if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.matches?.('input,textarea')) return

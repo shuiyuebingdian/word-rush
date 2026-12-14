@@ -321,3 +321,28 @@ footer{display:none}
   .solo .left .seconds[style]:before{width:20vw}
 }
 
+.duel [data-option]{touch-action:none}
+@media (pointer:coarse) and (max-width:740px) and (orientation:portrait),
+       (pointer:coarse) and (max-height:600px) and (orientation:landscape){
+  .duel .stadium{height:clamp(100px,24dvh,185px);min-height:0}
+  .duel .racer{width:min(24vw,16dvh)}
+  .duel .racers{padding-bottom:1dvh}
+  .duel .boards{margin-top:0}
+  .duel .board{padding:8px 10px 4px}
+  .duel .answers{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:6px}
+  .duel .answers button{min-height:48px;padding:4px 6px;justify-content:center;text-align:center;font-size:16px}
+  .duel .answers kbd{display:none}
+  .duel .pictures button{font-size:24px}
+  .duel .question{margin:3px 0}
+  .duel .feedback{height:auto;min-height:2.5em;margin-top:4px}
+}
+@media (pointer:coarse) and (max-width:740px) and (orientation:portrait){
+  .duel .answers button{min-height:clamp(48px,8dvh,68px)}
+}
+@media (pointer:coarse) and (max-height:600px) and (orientation:landscape){
+  .duel{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .duel .stadium{height:clamp(100px,32dvh,185px)}
+  .duel .hud{padding-block:6px}
+  .duel .points{font-size:clamp(18px,6dvh,30px)}
+}
+
