@@ -113,7 +113,8 @@ function setup(play=config.play){
   voiceNotice()
 }
 function voiceNotice(){
-  if($('#voice')) $('#voice').textContent=!config.speak?'':muted?'当前已静音':!englishVoice()?'当前浏览器没有可用的英文语音':'只朗读英文题干，避免泄露答案。'
+  const notice=document.getElementById('voice')
+  if(notice) notice.textContent=!config.speak?'':muted?'当前已静音':!englishVoice()?'当前浏览器没有可用的英文语音':'只朗读英文题干，避免泄露答案。'
 }
 function englishVoice(){return window.speechSynthesis?.getVoices().find(v=>v.lang.startsWith('en'))}
 window.speechSynthesis?.addEventListener('voiceschanged',voiceNotice)
