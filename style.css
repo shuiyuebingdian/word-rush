@@ -1,0 +1,244 @@
+*{box-sizing:border-box}
+body{margin:0;background:#080f27;color:white;font:16px "Microsoft YaHei",sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:#1b2d54;border:1px solid #475887;border-radius:10px;font-weight:800;padding:12px 18px}
+button:disabled{cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #ffdb5c;outline-offset:3px}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2vw}
+.board{padding:2vw;background:#0b1533ed;border:1px solid var(--team);border-radius:16px}
+.question{text-align:center;font-size:clamp(24px,3vw,52px);font-weight:900;overflow-wrap:anywhere;margin:2vh 0}
+.answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.answers button{overflow-wrap:anywhere}
+kbd{color:var(--team);float:left;font-weight:900}
+.left{--team:#ff9157;--other:#ff4b32}
+.right{--team:#67dfff;--other:#246bff}
+.good{background:#106441!important}.bad{background:#982945!important}
+.battle{min-height:100dvh;background:#070d23;display:flex;flex-direction:column}
+.stadium{background:linear-gradient(#040c29dd,transparent 49%),url(assets/arena.png) center/100% 100%;height:54dvh;position:relative}
+.hud{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:3vw;padding:2vh 4vw;position:relative;z-index:2}
+.pause{border-radius:50%;padding:0;width:45px;height:45px;font-size:20px}
+.line{display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:900;text-shadow:1px 2px 3px #000}
+.right .line{flex-direction:row-reverse}
+.status b,.status em,.meta{color:var(--team);font-weight:900}
+.track{height:clamp(14px,2.8vh,32px);border:2px solid #ecf4ff;background:#01091d;transform:skew(-14deg);margin:6px 0;box-shadow:0 2px 8px #000}
+.track div{height:100%;background:repeating-linear-gradient(105deg,#fff2 0 2px,transparent 2px 22px),linear-gradient(var(--team),var(--other));transition:width .22s}
+.right .track{transform:scaleX(-1) skew(-14deg)}
+.racers{position:absolute;inset:0;display:flex;justify-content:space-around;align-items:flex-end;padding-bottom:3vh}
+.racer{width:min(28vw,32vh);position:relative}
+.sprite{width:100%;aspect-ratio:1;background:url(assets/heroes.png) var(--x) var(--y)/300% 200% no-repeat;filter:drop-shadow(0 7px 5px #08122f80)}
+.racer:before{content:"";position:absolute;inset:92% 6% -2%;border-radius:50%;box-shadow:0 0 20px var(--team),inset 0 0 10px var(--team);border:2px solid white}
+.right .sprite{scale:-1 1}
+.points{position:absolute;top:15%;left:38%;font:bold 46px Arial;color:#fff49b;text-shadow:2px 3px 0 #772732;animation:float .85s both;z-index:3}
+@keyframes float{to{transform:translateY(-76px);opacity:0}}
+.overlay:not(:empty){position:fixed;inset:0;z-index:6;display:grid;place-items:center;background:#040b26a8;backdrop-filter:blur(3px);text-align:center;font:bold 20vh Arial;color:#ffe365;text-shadow:0 5px 0 #ac4313}
+.panel{font:bold 18px "Microsoft YaHei";text-shadow:none;background:#101e3dec;padding:3vw;border:1px solid #859dcc77;border-radius:18px;color:white}
+.gold{background:linear-gradient(#ffe679,#ffb528);color:#211b33;border-color:#fff08b;box-shadow:0 4px #c96619}
+.boards{padding:0 3vw;gap:1.7vw;flex:1;margin-top:-1vh;position:relative}
+.board{padding:2vh 1.6vw;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(130deg,#15264b,#0a142d);box-shadow:inset 0 4px 0 var(--team)}
+.meta{display:flex;justify-content:space-between}
+.answers button{min-height:7.6vh;font-size:clamp(15px,1.55vw,28px)}
+.feedback{height:1.4em;font-size:15px;text-align:center;margin-top:6px;color:#fff29b}
+.rules{text-align:center;color:#aec0df;font-size:14px;padding:1.2vh 0}
+.question{margin:1vh 0}
+button:enabled:hover{filter:brightness(1.22)}
+button:enabled:active{translate:0 2px}
+.line strong{color:#ffcf48;letter-spacing:4px}
+.burst{display:flex;justify-content:center;gap:4vw;align-items:center;width:100%;height:min(34vh,320px);background:linear-gradient(110deg,#0c143a,var(--accent),#0c143a);border-block:4px solid white;font:italic 1000 clamp(32px,6vw,90px) "Microsoft YaHei";color:white;text-shadow:0 5px 0 #182050;animation:rush .28s both}
+.burst.right{flex-direction:row-reverse}
+.burst .sprite{width:min(39vh,34vw)}
+.burst small{display:block;font:bold italic .32em Arial;letter-spacing:.13em;color:#fff4a1;text-shadow:0 2px 3px #182050}
+@keyframes rush{from{transform:scale(.6) skew(-15deg);opacity:0}}
+.racer .sprite{animation:idle 1.8s ease-in-out infinite alternate;transform-origin:bottom}
+@keyframes idle{to{transform:translateY(-3px) rotate(1deg) scaleY(.98)}}
+svg{width:1.25em;height:1.25em;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{touch-action:manipulation;transition:filter .14s,background .14s}
+button svg{margin-right:.44em}
+.home,.page{min-height:100dvh;display:flex;flex-direction:column;align-items:center;position:relative;isolation:isolate}
+.home{background:linear-gradient(#06122f33,transparent 25%,transparent 70%,#060b22b3),url(assets/cover.png) center/100% 100% no-repeat;justify-content:center}
+header{display:flex;justify-content:space-between;align-items:center;width:100%;padding:clamp(14px,3vh,34px) 3.2vw;gap:12px}
+.home header{position:absolute;top:0}
+.brand,.english,.vs,.line em,.team em{font-family:Arial,sans-serif;font-weight:1000;font-style:italic}
+.brand{font-size:clamp(16px,1.8vw,32px);letter-spacing:-.06em;text-shadow:0 2px 6px #05091f}
+.brand b,.brand svg{color:#ffd54a;fill:currentColor}
+.tools,.modes,.foot,.name{display:flex;align-items:center;gap:12px}
+.tools button,.back{background:#0b153bbd;border-color:#b6d6ff80;border-radius:50%;width:44px;height:44px;display:grid;place-items:center;padding:0;box-shadow:0 4px 9px #01062250}
+.tools svg{margin:0}
+.launch{display:flex;flex-direction:column;align-items:center;gap:clamp(36px,9vh,118px);padding:90px 0 86px}
+.logo{text-align:center;transform:rotate(-4deg) skew(-8deg);filter:drop-shadow(0 7px 0 #10143c) drop-shadow(0 8px 15px #07073199)}
+.league{color:#fff5cc;letter-spacing:.12em;font-weight:900;font-size:clamp(12px,1.14vw,23px);margin-bottom:1.5vh;text-shadow:0 2px 4px #15183b}
+.logo h1{position:relative;font-size:min(8.3vw,14vh);letter-spacing:-.065em;line-height:1.22;font-weight:1000;margin:0;padding-right:.08em;background:linear-gradient(#fffeef 12%,#fff1a0 31%,#ffcf36 54%,#ffa318 56%,#ffdc57 86%);background-clip:text;color:transparent;-webkit-text-stroke:2px #ffec91}
+.logo h1:before{position:absolute;inset:0;content:attr(data-title);z-index:-1;-webkit-text-stroke:.105em #15163b;color:#15163b;text-shadow:0 .085em 0 #e65d12,0 .115em 0 #661f18;padding-right:.08em}
+.english{font-size:min(2.45vw,4.6vh);letter-spacing:.12em;margin-top:.28em;display:flex;align-items:center;justify-content:center;gap:.35em;color:white;text-shadow:0 3px 0 #224eab}
+.english i{display:block;width:1.6em;height:.38em;background:repeating-linear-gradient(110deg,#75eaff 0 17%,transparent 17% 24%)}
+.actions{display:grid;gap:16px;width:clamp(345px,30vw,525px)}
+.actions button,.next{display:flex;align-items:center;justify-content:center}
+.gold,.choices [aria-pressed=true]{background:linear-gradient(#fff096,#ffcb37 58%,#ffb51d);color:#22193b;border:2px solid #fff1a4;box-shadow:0 4px #d97217,0 7px 0 #121935,0 10px 24px #080b2440}
+.mainplay,.next{font-size:clamp(23px,2vw,34px);font-weight:1000;letter-spacing:.06em;gap:.6em;transform:skew(-7deg);min-height:clamp(62px,9vh,98px);border-radius:14px}
+.vs{letter-spacing:-.1em;font-size:1.15em;transform:rotate(-8deg)}
+.mainplay svg,.next svg{margin:0;width:1em}
+.modes button{flex:1;background:linear-gradient(#2b4679,#142653);font-size:clamp(16px,1.28vw,24px);white-space:nowrap;border:1px solid #9dbfff;padding:1.55vh 4px;box-shadow:0 4px #0c1739;transform:skew(-6deg)}
+.library{justify-self:center;background:#061337de;border-color:#abcafa88;border-radius:26px;padding:10px 22px;font-size:15px}
+.library span{color:#ffdf77;margin-left:10px}
+footer{position:absolute;bottom:3vh;display:flex;align-items:center;gap:24px;font-size:14px;color:#f0f5ff;text-shadow:0 1px 4px #081739}
+footer div{display:flex;align-items:center;gap:5px}
+footer b{color:var(--team);font:italic 1000 18px Arial;margin-right:6px}
+footer kbd,.answers kbd{display:grid;place-items:center;border:1px solid #a7b9dc99;background:#091535e6;border-radius:5px;font:bold 15px Arial;width:29px;height:29px;box-shadow:0 2px #040c25}
+.help{max-width:min(92vw,540px);line-height:1.75}
+.help::backdrop{background:#050c27ce}
+.help h2{margin:0}
+.help p{font-size:16px;font-weight:500}
+.page{background:linear-gradient(#060d29bd,#071432a1),url(assets/arena.png) center/cover fixed;justify-content:center;padding-bottom:3vh}
+.page header{margin-bottom:auto}
+.page header h1{font-size:clamp(22px,3.5vw,48px);font-style:italic;margin:0;color:#fff3b3;text-shadow:0 3px #a8581e}
+.back{width:auto;display:flex;padding:0 18px;border-radius:10px}
+.page>.duo,.page>.panel{width:min(92%,1220px);margin:auto}
+.panel{padding:clamp(18px,2.4vw,36px);box-shadow:0 16px 40px #0206215e}
+.panel small{color:#ffda68;font:italic 900 15px Arial;letter-spacing:.09em}
+.panel h2{font-size:clamp(22px,2vw,35px);margin:.35em 0 .75em}
+.panel h3{font-size:16px;color:#e5edff;margin:1em 0 .5em}
+.panel p{color:#bacbe7;font-size:14px;font-weight:400;margin:12px 0 0;line-height:1.6}
+.choices{display:flex;gap:8px;flex-wrap:wrap}
+.choices button{font-size:16px;padding:10px 15px;border-radius:7px}
+.choices [aria-pressed=true]{box-shadow:none;border-width:1px}
+.setup .panel:first-child .choices{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.choices [data-field=topic]{display:flex;flex-direction:column;gap:12px;padding:20px;text-align:left;font-size:19px}
+.choices span{opacity:.8;font:700 14px Arial}
+.foot{justify-content:center;margin:3vh 0 1vh;flex-wrap:wrap}
+.next{min-width:min(76vw,320px);min-height:58px;padding:11px 30px;font-size:23px}
+.team{background:linear-gradient(145deg,color-mix(in srgb,var(--other) 27%,#0b1938),#091536f5 68%);border-color:var(--team)}
+.heroIntro{display:flex;align-items:center;justify-content:space-around}
+.heroIntro .sprite{width:min(20vw,30vh);filter:drop-shadow(0 0 20px color-mix(in srgb,var(--team) 35%,transparent))}
+.team small,.team em,.team p svg{color:var(--team)}
+.team h2{font:italic 1000 clamp(36px,3.6vw,60px) "Microsoft YaHei";margin:6px 0 0}
+.team p{font-size:18px;color:white;font-weight:bold}
+.team svg{vertical-align:-.18em}
+.roster{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:2.5vh 0}
+.roster button{padding:4px 0 8px;font-size:14px;overflow:hidden}
+.roster [aria-pressed=true]{border-color:var(--team);background:color-mix(in srgb,var(--other) 45%,#0b1833);box-shadow:inset 0 0 0 2px var(--team)}
+.name input,.search{min-width:0;flex:1;border-radius:8px;background:#070f29;border:1px solid #526996;padding:12px;font-size:16px}
+.name button{font-size:16px}
+.pictures{grid-template-columns:repeat(4,1fr)}
+.pictures button{font-size:clamp(26px,3vw,52px);padding:6px}
+.answers button{display:flex;align-items:center;gap:8px;text-align:left;min-width:0}
+.answers button:enabled:hover{border-color:var(--team,#ffdb66)}
+.feedback{line-height:1.25;overflow-wrap:anywhere}
+.question{line-height:1.12}
+.ko{font:italic 1000 16vh Arial;animation:rush .24s both}
+.answers kbd{flex-shrink:0}
+.pictures button{justify-content:center}
+.status b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp{white-space:nowrap}
+@media(max-width:1100px){
+.choices button{padding:9px;font-size:15px}
+.roster{grid-template-columns:repeat(3,1fr)}
+.roster .sprite{max-width:70px;margin:auto}
+.heroIntro .sprite{width:18vw}
+.pictures button{flex-direction:column}
+}
+@media(max-width:740px) and (orientation:portrait){
+.home{background:#091330;justify-content:flex-start}
+.home:before{content:"";position:absolute;inset:0 0 auto;height:55dvh;background:linear-gradient(transparent 60%,#091330 99%),url(assets/cover.png) center/100% 100%;z-index:-1}
+.launch{padding:35dvh 0 36px;gap:5vh}
+.logo h1{font-size:16vw}
+.english{font-size:5vw}
+.actions{width:min(85vw,400px)}
+.mainplay{min-height:64px}
+footer{position:static;padding:0 0 3vh;font-size:12px;gap:14px}
+footer span{display:none}
+footer kbd{width:24px;height:24px}
+.tools{gap:6px}
+.tools button,.back{height:36px;width:36px;font-size:14px}
+.back{font-size:0;padding:0;justify-content:center}
+.back svg{font-size:16px;margin:0}
+.page header h1{font-size:20px;white-space:nowrap}
+.page header{gap:6px}
+.page>.duo{grid-template-columns:1fr;gap:18px}
+.choices [data-field=topic]{padding:12px;font-size:16px;gap:6px}
+.roster{grid-template-columns:repeat(6,1fr);gap:4px}
+.heroIntro .sprite{width:34vw}
+.team h2{font-size:31px}
+.team p,.team small{font-size:14px}
+.stadium{height:29dvh;min-height:180px}
+.racer{width:29vw}
+.racers{padding-bottom:1.5vh}
+.hud{padding:10px 2vw;gap:8px;font-size:12px}
+.hud button{width:32px;height:32px}
+.line{flex-wrap:wrap}
+.line strong{letter-spacing:0}
+.boards{grid-template-columns:1fr;gap:8px;padding:0 8px}
+.board{padding:10px 12px 5px}
+.question{margin:3px 0;font-size:23px}
+.meta,.feedback,.rules{font-size:12px}
+.answers{gap:6px}
+.answers button{min-height:43px;padding:6px;font-size:14px}
+.answers kbd{font-size:12px;width:20px;height:20px}
+.pictures button{font-size:24px;flex-direction:row}
+.rules{padding:8px}
+.rules:before{content:"双人对战建议横屏　·　"}
+}
+@media(orientation:landscape) and (max-height:600px){
+.launch{padding:55px 0 45px;gap:6vh}
+.mainplay{min-height:44px;font-size:19px;padding:6px}
+.actions{width:34vw;gap:8px}
+.modes button,.library{font-size:13px;padding:6px}
+footer{display:none}
+.stadium{height:45dvh}
+.hud,.meta,.feedback{font-size:12px}
+.track{height:12px;margin:2px 0}
+.racer{width:23vh}
+.pause{height:30px;width:30px}
+.boards{padding:0 1vw}
+.board{padding:9px 10px 0}
+.question{font-size:20px}
+.answers button{font-size:14px;min-height:36px;padding:4px}
+.answers kbd{font-size:11px;width:20px;height:20px}
+.pictures button{font-size:22px;flex-direction:row}
+.rules{font-size:11px;padding:4px}
+}
+.question.long{font-size:clamp(20px,2.45vw,40px)}
+@media(max-width:1000px){.answers button:not(.pictures button){padding:6px;font-size:14px;gap:5px}}
+@media(max-width:420px){.answers button:not(.pictures button){font-size:13px}.pictures button{gap:3px;padding:4px}.heroIntro .sprite{width:28vw}.name button{padding:10px}.page header h1{font-size:18px}}
+@media(prefers-reduced-motion:reduce){.racer .sprite,.burst{animation:none}.track div{transition:none}}
+.finish{text-align:center;margin:auto;padding:4vh 0 2vh}
+.finish small{font:italic 1000 clamp(44px,7vw,96px) Arial;letter-spacing:-.05em;color:#ffdb4a;text-shadow:0 5px #b75018,0 8px #101439}
+.finish h1{font-size:clamp(22px,2.8vw,42px);margin:12px 0}
+.finish p{color:#ccdcf3}
+.page>.results{margin:2vh auto auto}
+.result{border-top:4px solid var(--team)}
+.won{box-shadow:0 0 35px #ffcc3533;border-color:#ffe66c}
+.who{display:flex;align-items:center;gap:4%;margin-bottom:18px}
+.who .sprite{width:28%}
+.who h2{overflow-wrap:anywhere;margin:6px 0}
+.who small,.rate{color:var(--team)}
+.rate{margin-left:auto;font:italic 1000 clamp(26px,3vw,53px) Arial;text-align:center}
+.rate span{display:block;font:600 14px "Microsoft YaHei";color:#c3cde8}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;padding:16px 0;border-block:1px solid #475887;color:#b6c9e3;font-size:14px}
+.stats strong{display:block;margin-top:8px;color:white;font:bold 22px Arial}
+@media(max-width:740px) and (orientation:portrait){
+.home:before{height:58vw;background-image:linear-gradient(transparent 52%,#091330 100%),url(assets/cover.png);background-size:100% 100%,100% auto;background-position:center top;background-repeat:no-repeat}
+.launch{padding-top:min(51vw,32dvh);gap:clamp(35px,7.5dvh,78px)}
+.league{font-size:12px;letter-spacing:.05em;text-shadow:0 1px 5px #000}
+.home footer{margin-top:2.5vh}
+.home{background:linear-gradient(#091330 30%,#09133055 72%,#091330aa),url(assets/arena.png) center bottom/auto 70% no-repeat,#091330}
+.stats{font-size:12px}.stats strong{font-size:17px}
+.foot{gap:10px;width:92%}
+.foot button{font-size:15px}
+.foot .next{width:100%;font-size:20px}
+}
+.wrongList{max-height:19vh;overflow:auto;padding-right:6px}
+.wrongList div,.wordList div{font-size:15px;font-weight:500;padding:12px 0;border-bottom:1px solid #475887;overflow-wrap:anywhere}
+.wrongList span{float:right;color:#ffc15e}
+.wrongList .fixed{color:#69efbe}
+.libraryPanel{margin-bottom:auto!important}
+.bookHead,.filters{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.filters{margin:18px 0}
+.filters select{font:inherit;font-size:16px;color:white;background:#162952;border:1px solid #6686aa;border-radius:8px;padding:11px}
+.wordList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));max-height:48dvh;overflow:auto;gap:0 30px;align-content:start}
+.wordList b{display:inline-block;min-width:45%;color:#9cdeff;margin-right:6px}
+.wordList small{float:right;font:12px "Microsoft YaHei";letter-spacing:0}
+.page>.drill{max-width:670px;text-align:center}
+.drill h2{font-size:clamp(26px,5vw,54px);overflow-wrap:anywhere}
+.drill button{justify-content:center}
+.drill p{margin:24px 0;font-size:19px}
+@media(max-width:740px){.bookHead h2{font-size:18px}.filters .search{width:100%;flex:auto}.filters select{width:100%}.wrongList div{font-size:13px}}
+

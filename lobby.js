@@ -1,0 +1,137 @@
+const icons={
+  bolt:'M14 2 4 14h7l-1 8 10-13h-7z',
+  sound:'M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14',
+  mute:'M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6',
+  expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+  back:'M20 12H4m7-7-7 7 7 7',
+  next:'m6 5 7 7-7 7m8-14 7 7-7 7',
+  book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
+  bot:'M4 8h16v12H4z M12 8V3m-2 0h4M8 12v3m8-3v3M1 12v4m22-4v4',
+  cup:'M6 3h12v6a6 6 0 0 1-12 0z M6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10',
+  play:'M6 4l14 8L6 20z',
+  shuffle:'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3',
+  help:'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 4m0 3v.2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0'
+}
+const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg>`
+let muted=false, audio
+function tone(hz=680,seconds=.1,finish=hz){
+  if(muted||!window.AudioContext)return
+  audio??=new AudioContext()
+  if(audio.state==='suspended') audio.resume().catch(()=>{})
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
+  o.frequency.value=hz
+  o.frequency.exponentialRampToValueAtTime(finish,t+seconds)
+  g.gain.setValueAtTime(.07,t)
+  g.gain.exponentialRampToValueAtTime(.0001,t+seconds)
+  o.connect(g).connect(audio.destination)
+  o.start()
+  o.stop(t+seconds)
+}
+function toggleSound(el){
+  muted=!muted
+  if(muted) window.speechSynthesis?.cancel()
+  el.innerHTML=icon(muted?'mute':'sound')
+  el.setAttribute('aria-label',muted?'打开声音':'静音')
+  tone()
+  voiceNotice()
+}
+async function expand(){
+  try{
+    if(document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  }catch{alert('当前浏览器不支持全屏，可使用浏览器的全屏菜单。')}
+}
+function toolsBar(){
+  return `<div class="tools"><button aria-label="${muted?'打开声音':'静音'}" onclick="toggleSound(this)">${icon(muted?'mute':'sound')}</button><button aria-label="游戏规则" onclick="help()">${icon('help')}</button><button aria-label="切换全屏" onclick="expand()">${icon('expand')}</button></div>`
+}
+function help(){
+  const dialog=document.createElement('dialog')
+  dialog.className='panel help'
+  dialog.innerHTML=`<h2>怎么玩</h2><p>两边各答各的题，先把对方血量打到 0 就赢。按对应键或点选项作答。</p>
+  <p>左边用 A S D F，右边用 J K L 和分号。双人可同时操作。单人用左边。</p>
+  <p>连对依次造成 100、150、220 点伤害。答错或超时会断连，还会让对手恢复 100 点血。</p>
+  <p>每答对一题亮一格，集满三格自动追加 300 伤害。答错保留能量。按 Esc 可暂停。</p>
+  <button class="gold" onclick="this.closest('dialog').close()">知道了</button>`
+  dialog.onclose=()=>dialog.remove()
+  document.body.append(dialog)
+  dialog.showModal()
+}
+function page(html,type='page'){
+  cancelAnimationFrame(frame)
+  phase='menu'
+  window.speechSynthesis?.cancel()
+  app.innerHTML=`<div class="${type}">${html}</div>`
+  window.scrollTo(0,0)
+}
+function home(){
+  page(`<header><div class="brand">${icon('bolt')} WORD <b>RUSH</b></div>${toolsBar()}</header>
+  <div class="launch">
+    <div class="logo"><div class="league">高 考 英 语　 ·　 词 汇 挑 战</div>
+    <h1 data-title="单词擂台">单词擂台</h1>
+    <div class="english"><i></i>WORD RUSH<i></i></div></div>
+    <div class="actions"><button aria-label="双人对战" class="gold mainplay" onclick="setup('双人对战')"><span class="vs">VS</span>双人对战 ${icon('next')}</button>
+    <div class="modes"><button onclick="setup('挑战电脑')">${icon('bot')}挑战电脑</button><button onclick="setup('单人闯关')">${icon('cup')}单人闯关</button></div>
+    <button class="library" onclick="library()">${icon('book')}高考词库 <span>${words.length} 词</span></button></div>
+  </div>
+  <footer>${keys.map((row,i)=>`<div class="${sides[i]}"><b>P${i+1}</b>${row.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('<span>同屏对战 · 各自答题</span>')}</footer>`,'home')
+}
+function heading(title,back){
+  return `<header><button class="back" onclick="${back}">${icon('back')}返回</button><h1>${title}</h1>${toolsBar()}</header>`
+}
+function choices(field,options){
+  return `<div class="choices">${options.map(([v,label])=>`<button data-field="${field}" data-v="${v}" aria-pressed="${config[field]===v}">${label}</button>`).join('')}</div>`
+}
+function setup(play=config.play){
+  config.play=play
+  stage=1
+  const categories=['全部',...Object.keys(topics)]
+  page(`${heading(play+' · 备战','home()')}
+    <div class="setup duo">
+    <section class="panel"><small>01　WORD BANK</small><h2>高考词汇</h2>
+    ${choices('topic',categories.map(t=>[t,(t==='全部'?'全部主题':t)+'<span>'+(t==='全部'?words.length:words.filter(x=>x.topic===t).length)+' 词</span>']))}
+    <p>自编高考常见词练习包，开局自动洗牌。</p>
+    ${play==='挑战电脑'?'<h3>电脑难度</h3>'+choices('difficulty',[[1,'入门'],[2,'标准'],[3,'高手']]):''}
+    ${campaign()?'<h3>三关挑战</h3><p>从第一关开始，每过一关对手会变快。失败可以重试当前关。</p>':''}</section>
+    <section class="panel"><small>02　MATCH RULES</small><h2>对战规则</h2>
+    <h3>题型</h3>${choices('mode',['英选中','中选英','看图','混合'].map(x=>[x,x]))}
+    <p>${['看图','混合'].includes(config.mode)?'优先出图题，无图时改为英选中。':'双方独立出题，答对即可攻击。'}</p>
+    <h3>对局长度</h3>${choices('hp',[[1200,'短局'],[2000,'标准'],[3000,'长局']])}
+    <h3>每题时间</h3>${choices('seconds',[5,8,10,15,0].map(n=>[n,n?n+' 秒':'不限时']))}
+    <h3>英文读词</h3>${choices('speak',[[false,'关'],[true,'开']])}
+    <p id="voice"></p></section></div>
+    <div class="foot"><button class="gold next" onclick="selectHeroes()">选择英雄 ${icon('next')}</button></div>`)
+  $$('.choices button').forEach(el=>el.onclick=()=>{
+    const {field,v}=el.dataset
+    config[field]=field==='speak'?v==='true':typeof config[field]==='number'?Number(v):v
+    const y=scrollY
+    setup()
+    window.scrollTo(0,y)
+  })
+  voiceNotice()
+}
+function voiceNotice(){
+  if($('#voice')) $('#voice').textContent=!config.speak?'':muted?'当前已静音':!englishVoice()?'当前浏览器没有可用的英文语音':'只朗读英文题干，避免泄露答案。'
+}
+function englishVoice(){return window.speechSynthesis?.getVoices().find(v=>v.lang.startsWith('en'))}
+window.speechSynthesis?.addEventListener('voiceschanged',voiceNotice)
+function speak(p){
+  if(solo()&&p===players[1])return
+  if(!config.speak||muted||p.mode==='中选英'||!englishVoice())return
+  const u=new SpeechSynthesisUtterance(p.word.en)
+  u.voice=englishVoice()
+  u.lang=u.voice.lang
+  speechSynthesis.speak(u)
+}
+function heroPanel(i){
+  return `<section class="panel team ${sides[i]}">
+    <div class="heroIntro"><div><small>P${i+1} / ${i&&config.play!=='双人对战'?'电脑':'玩家'}</small><h2>${hero(i)[0]}</h2>
+    <em>${hero(i)[1]}</em><p>${icon('bolt')}${hero(i)[2]}</p></div>${sprite(picks[i])}</div>
+    <div class="roster">${heroes.map(([name],j)=>`<button aria-pressed="${picks[i]===j}" onclick="pick(${i},${j})">${sprite(j)}${name}</button>`).join('')}</div>
+    <div class="name"><input ${i&&solo()?'disabled':''} maxlength="8" aria-label="P${i+1} 昵称" placeholder="昵称（选填）" value="${i&&solo()?'电脑':escapeText(names[i])}" oninput="names[${i}]=this.value"><button onclick="pick(${i},(picks[${i}]+1+Math.floor(Math.random()*5))%6)">${icon('shuffle')}随机</button></div>
+  </section>`
+}
+function pick(i,id){picks[i]=id;$$('.team')[i].outerHTML=heroPanel(i)}
+function selectHeroes(){
+  page(`${heading('选择英雄','setup()')}<div class="duo heroes">${heroPanel(0)}${heroPanel(1)}</div><div class="foot"><button class="gold next" onclick="start()">开战 ${icon('next')}</button></div>`)
+}
+
