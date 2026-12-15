@@ -23,7 +23,7 @@ function start(){
   phase='count'
   battleMusic.currentTime=0
   battleMusic.playbackRate=1
-  battleMusic.volume=musicVolume
+  setMusicVolume(musicVolume)
   syncMusic()
   countdown=3000
   skillTime=0

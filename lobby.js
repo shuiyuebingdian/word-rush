@@ -13,20 +13,26 @@ const icons={
   help:'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 4m0 3v.2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0'
 }
 const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg>`
-let muted=false, audio, soundOutput, noiseBuffer
+let muted=false, audio, soundOutput, noiseBuffer, musicSource, musicGain
 const battleMusic=new Audio('assets/battle.mp3')
 battleMusic.loop=true
 const musicVolume=.14
-battleMusic.volume=musicVolume
+let musicLevel=musicVolume
+battleMusic.volume=musicLevel
 let musicEnabled=true
 
 function syncMusic(){
   if(muted||!musicEnabled||document.hidden||!['count','live','skill'].includes(phase)){
     battleMusic.pause()
-  }else if(battleMusic.paused){
-    // 浏览器限制媒体播放时，答题和音效仍可正常运行。
-    battleMusic.play().catch(()=>{})
+  }else{
+    soundReady()
+    if(battleMusic.paused) battleMusic.play().catch(()=>{})
   }
+}
+function setMusicVolume(value){
+  musicLevel=value
+  if(musicGain) musicGain.gain.setTargetAtTime(value,audio.currentTime,.008)
+  else battleMusic.volume=value
 }
 function mixMusic(dt){
   if(battleMusic.paused) return
@@ -39,10 +45,10 @@ function mixMusic(dt){
   if(reading||answering) target=.035
   else if(phase==='skill') target=.045
   else if(phase==='count') target=.065
-  const delta=target-battleMusic.volume
+  const delta=target-musicLevel
   if(Math.abs(delta)>.001){
     const fade=delta<0?35:320
-    battleMusic.volume+=delta*(1-Math.exp(-dt/fade))
+    setMusicVolume(musicLevel+delta*(1-Math.exp(-dt/fade)))
   }
 }
 function toggleMusic(el){
@@ -51,13 +57,27 @@ function toggleMusic(el){
   el.textContent=musicEnabled?'配乐开':'配乐关'
 }
 function soundReady(){
-  if(muted||!window.AudioContext) return false
+  const AudioEngine=window.AudioContext||window.webkitAudioContext
+  if(muted||!AudioEngine) return false
   if(!audio){
-    audio=new AudioContext()
+    // iOS Safari 通过播放音频会话输出，避免静音模式吞掉合成音效。
+    if(navigator.audioSession){
+      try{navigator.audioSession.type='playback'}catch{}
+    }
+    audio=new AudioEngine()
     soundOutput=audio.createGain()
     soundOutput.connect(audio.destination)
+    // iOS 忽略媒体元素 volume。网址模式改用 Web Audio 控制配乐增益。
+    // file 地址保留原生播放，兼容 Chrome 离线打开的跨源限制。
+    if(location.protocol!=='file:'){
+      musicGain=audio.createGain()
+      musicGain.gain.value=musicLevel
+      musicSource=audio.createMediaElementSource(battleMusic)
+      musicSource.connect(musicGain).connect(soundOutput)
+      battleMusic.volume=1
+    }
   }
-  if(audio.state==='suspended') audio.resume().catch(()=>{})
+  if(audio.state==='suspended'||audio.state==='interrupted') audio.resume().catch(()=>{})
   return true
 }
 function soundLayer(type,hz,finish,seconds,volume,delay=0,attack=.004){
@@ -95,7 +115,7 @@ function tone(hz=680,seconds=.1,finish=hz){
   if(soundReady()) soundLayer('sine',hz,finish,seconds,.07)
 }
 function duckMusic(){
-  battleMusic.volume=Math.min(battleMusic.volume,.035)
+  setMusicVolume(Math.min(musicLevel,.035))
 }
 function countdownSound(number){
   if(!soundReady()) return
