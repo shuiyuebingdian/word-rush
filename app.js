@@ -11,7 +11,6 @@ function start(){
   cancelAnimationFrame(frame)
   window.scrollTo(0,0)
   window.speechSynthesis?.cancel()
-  tone(440,.28,920)
   pool = words.filter(w=>config.topic==='全部'||w.topic===config.topic)
   players = sides.map(()=>({deck:[],retry:[],misses:new Map(),log:[],hp:config.hp,guardUsed:false,guard:false,combo:0,max:0,energy:0,total:0,hits:0,damage:0,lock:0}))
   players.forEach(newQuestion)
@@ -24,12 +23,13 @@ function start(){
   phase='count'
   battleMusic.currentTime=0
   battleMusic.playbackRate=1
-  battleMusic.volume=.3
+  battleMusic.volume=musicVolume
   syncMusic()
   countdown=3000
   skillTime=0
   updateHud()
   $('.overlay').textContent='3'
+  countdownSound(3)
   last=performance.now()
   frame=requestAnimationFrame(tick)
 }
@@ -75,7 +75,7 @@ function resolve(i){
     p.max=Math.max(p.max,p.combo)
     damage(i,[100,150,220][Math.min(2,p.combo-1)])
   }else{
-    tone(220,.26,82)
+    wrongSound()
     p.combo=0
     const heal=Math.min(100,config.hp-other.hp)
     other.hp+=heal
@@ -111,10 +111,13 @@ function tick(now){
   }else if(phase==='count'){
     countdown-=dt
     const label=countdown>0?String(Math.ceil(countdown/1000)):''
-    if($('.overlay').textContent!==label) $('.overlay').textContent=label
+    if($('.overlay').textContent!==label){
+      $('.overlay').textContent=label
+      if(label) countdownSound(Number(label))
+    }
     if(countdown<=0){
       phase='live'
-      tone(740,.22,1180)
+      countdownSound(0)
       players.forEach(speak)
     }
   }else if(phase==='live'){

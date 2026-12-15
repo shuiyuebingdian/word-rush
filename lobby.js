@@ -16,7 +16,8 @@ const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]
 let muted=false, audio, soundOutput, noiseBuffer
 const battleMusic=new Audio('assets/battle.mp3')
 battleMusic.loop=true
-battleMusic.volume=.3
+const musicVolume=.14
+battleMusic.volume=musicVolume
 let musicEnabled=true
 
 function syncMusic(){
@@ -33,14 +34,14 @@ function mixMusic(dt){
   const rate=critical?170/160:1
   if(battleMusic.playbackRate!==rate) battleMusic.playbackRate=rate
   const reading=config.speak&&window.speechSynthesis?.speaking
-  const hitting=players.some(p=>p.lock>365&&p.pick===p.correct)
-  let target=.3
-  if(reading) target=.07
-  else if(phase==='skill') target=.11
-  else if(hitting) target=.17
+  const answering=players.some(p=>p.lock>0)
+  let target=musicVolume
+  if(reading||answering) target=.035
+  else if(phase==='skill') target=.045
+  else if(phase==='count') target=.065
   const delta=target-battleMusic.volume
   if(Math.abs(delta)>.001){
-    const fade=delta<0?45:250
+    const fade=delta<0?35:320
     battleMusic.volume+=delta*(1-Math.exp(-dt/fade))
   }
 }
@@ -93,21 +94,52 @@ function soundLayer(type,hz,finish,seconds,volume,delay=0,attack=.004){
 function tone(hz=680,seconds=.1,finish=hz){
   if(soundReady()) soundLayer('sine',hz,finish,seconds,.07)
 }
+function duckMusic(){
+  battleMusic.volume=Math.min(battleMusic.volume,.035)
+}
+function countdownSound(number){
+  if(!soundReady()) return
+  duckMusic()
+  if(number){
+    const note=[0,880,784,659][number]
+    soundLayer('triangle',note,note,.18,.15)
+    soundLayer('sine',150,70,.16,.18)
+    soundLayer('noise',3500,1400,.055,.14)
+  }else{
+    soundLayer('sine',210,65,.32,.21)
+    soundLayer('noise',2200,450,.18,.18)
+    ;[523,659,784,1047].forEach((note,i)=>{
+      soundLayer('triangle',note,note,.34,.1,i*.045)
+    })
+  }
+}
+function wrongSound(){
+  if(!soundReady()) return
+  duckMusic()
+  soundLayer('noise',2400,380,.21,.23)
+  soundLayer('sine',190,48,.33,.25)
+  soundLayer('sawtooth',294,147,.18,.085)
+  soundLayer('sawtooth',220,110,.23,.075,.11)
+  soundLayer('triangle',165,82,.35,.14,.075)
+}
 function strikeSound(combo,ultimate,blocked,delay){
   if(!soundReady()) return
+  duckMusic()
   const power=ultimate?4:Math.min(3,combo)
   soundLayer('noise',550,3200,.14,.13,0,.065)
   if(blocked){
-    soundLayer('triangle',1450,1250,.3,.09,delay)
-    soundLayer('sine',2110,2090,.42,.05,delay+.03)
+    soundLayer('triangle',1450,1250,.3,.14,delay)
+    soundLayer('sine',2110,2090,.42,.075,delay+.03)
     return
   }
   // 低频冲击和短噪声同拍，较高的音符在手机扬声器上突出连击。
-  soundLayer('sine',205,ultimate?42:64,.22+.07*power,.12+.023*power,delay)
-  soundLayer('noise',2600,360,.12+.03*power,.19,delay)
+  soundLayer('sine',205,ultimate?42:64,.22+.07*power,.17+.026*power,delay)
+  soundLayer('triangle',460,190,.16,.12,delay)
+  soundLayer('noise',2600,360,.12+.03*power,.24,delay)
   const note=[0,523,659,784,1047][power]
-  soundLayer('triangle',note*1.35,note,.2,.065,delay+.015)
-  if(power>=2) soundLayer('sine',note*1.5,note*1.5,.23,.043,delay+.075)
+  soundLayer('triangle',note*1.35,note,.23,.12,delay+.015)
+  soundLayer('sine',note*2,note*2,.21,.075,delay+.04)
+  if(power>=2) soundLayer('sine',note*1.5,note*1.5,.23,.065,delay+.075)
   if(ultimate){
     soundLayer('noise',680,95,.72,.24,delay+.035)
     soundLayer('triangle',145,56,.54,.11,delay+.055)
