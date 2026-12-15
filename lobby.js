@@ -194,11 +194,12 @@ function toolsBar(){
 function help(){
   const dialog=document.createElement('dialog')
   dialog.className='panel help'
-  dialog.innerHTML=`<h2>怎么玩</h2><p>两边各答各的题，先把对方血量打到 0 就赢。按对应键或点选项作答。</p>
+  dialog.innerHTML=`<h2>怎么玩</h2><p>按对应键或点选项作答，先把对方血量打到 0 就赢。</p>
   <p>左边用 A S D F，右边用 J K L 和分号。双人可同时操作。单人用左边。</p>
   <p>连对依次造成 100、150、220 点伤害。答错或超时会断连，还会让对手恢复 100 点血。</p>
   <p>血量降至 35% 或以下时，答对可激活护盾，下一次受击最多抵消 150 点伤害。每人每局一次。</p>
-  <p>每答对一题亮一格，集满三格自动追加 300 伤害。答错保留能量。按 Esc 可暂停。</p>
+  <p>普通题每答对一题亮一格，集满三格自动追加 300 伤害。答错保留能量。按 Esc 可暂停。</p>
+  <p>双人每局首次双方都亮两格时，限时 ${rushMs/1000} 秒抢同一题。每人一次，抢错对手还能答。先答对重击 ${rushDamage} 点，${clashMs} 毫秒内都答对则攻击抵消。抢答不改变连击、能量，也不回血。</p>
   <button class="gold" onclick="this.closest('dialog').close()">知道了</button>`
   dialog.onclose=()=>dialog.remove()
   document.body.append(dialog)
@@ -223,7 +224,7 @@ function home(){
     <div class="modes"><button onclick="setup('挑战电脑')">${icon('bot')}挑战电脑</button><button aria-label="单人闯关" onclick="routeMap()">${icon('cup')}单人闯关${totalStars()?`<span class="badge">★ ${totalStars()}</span>`:''}</button></div>
     <button class="library" onclick="library()">${icon('book')}高考词库 <span>${words.length} 词</span></button></div>
   </div>
-  <footer>${keys.map((row,i)=>`<div class="${sides[i]}"><b>P${i+1}</b>${row.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('<span>同屏对战 · 各自答题</span>')}</footer>`,'home')
+  <footer>${keys.map((row,i)=>`<div class="${sides[i]}"><b>P${i+1}</b>${row.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('<span>同屏对战 · 限时抢答</span>')}</footer>`,'home')
 }
 function heading(title,back){
   return `<header><button class="back" onclick="${back}">${icon('back')}返回</button><h1>${title}</h1>${toolsBar()}</header>`
@@ -245,9 +246,9 @@ function setup(play=config.play){
     </section>
     <section class="panel"><small>02　MATCH RULES</small><h2>对战规则</h2>
     <h3>题型</h3>${choices('mode',['英选中','中选英','看图','混合'].map(x=>[x,x]))}
-    <p>${['看图','混合'].includes(config.mode)?'优先出图题，无图时改为英选中。':'双方独立出题，答对即可攻击。'}</p>
+    <p>${['看图','混合'].includes(config.mode)?'优先出图题，无图时改为英选中。':''}${solo()?'答对即可攻击。':`双方首次同为两格能量时，抢答同一题（限 ${rushMs/1000} 秒）。`}</p>
     <h3>对局长度</h3>${choices('hp',[[1200,'短局'],[2000,'标准'],[3000,'长局']])}
-    <h3>每题时间</h3>${choices('seconds',[5,8,10,15,0].map(n=>[n,n?n+' 秒':'不限时']))}
+    <h3>${solo()?'每题':'普通题'}时间</h3>${choices('seconds',[5,8,10,15,0].map(n=>[n,n?n+' 秒':'不限时']))}
     <h3>英文读词</h3>${choices('speak',[[false,'关'],[true,'开']])}
     <p id="voice"></p></section></div>
     <div class="foot"><button class="gold next" onclick="selectHeroes()">选择英雄 ${icon('next')}</button></div>`)

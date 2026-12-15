@@ -25,20 +25,28 @@ function newQuestion(player) {
   }
   const due=player.retry.findIndex(item=>item.after<=player.total)
   player.review=due>=0
-  const w = player.word = player.review ? player.retry.splice(due,1)[0].word : player.deck.pop()
+  Object.assign(player,questionFor(player.review ? player.retry.splice(due,1)[0].word : player.deck.pop()))
+  player.time = config.seconds*1000
+  if(solo() && player===players[1]) player.think=3900-850*level()+Math.random()*850
+  player.pick = null
+}
+function questionFor(w){
   let mode = config.mode
   if(mode==='混合') mode = shuffled(['英选中','中选英','看图'])[0]
   if(mode==='看图' && !w.icon) mode = '英选中'
   const field = mode==='看图'?'icon':mode==='中选英'?'en':'zh'
   const others = shuffled(mode==='看图'?pictures:pool).filter(x=>x[field]!==w[field] && x.zh!==w.zh)
   const options = [...new Set(others.map(x=>x[field]))].slice(0,3)
-  player.options = shuffled([...options,w[field]])
-  player.correct = player.options.indexOf(w[field])
-  player.prompt = mode==='中选英'?w.zh:w.en
-  player.mode = mode
-  player.time = config.seconds*1000
-  if(solo() && player===players[1]) player.think=3900-850*level()+Math.random()*850
-  player.pick = null
+  const choices=shuffled([...options,w[field]])
+  return {word:w,mode,options:choices,correct:choices.indexOf(w[field]),prompt:mode==='中选英'?w.zh:w.en}
+}
+function sharedQuestion(){
+  const candidates=shuffled(pool.filter(w=>players.every(p=>p.word!==w)))
+  const fresh=candidates.filter(w=>players.every(p=>p.deck.includes(w)))
+  const list=fresh.length?fresh:candidates
+  const word=(config.mode==='看图'&&list.find(w=>w.icon))||list[0]
+  for(const p of players) p.deck=p.deck.filter(w=>w!==word)
+  return questionFor(word)
 }
 function card(player,i) {
   return `<section class="board ${sides[i]}"><div class="meta">${i&&solo()?'电脑':'P'+(i+1)} · ${player.mode} ${player.review?'· 错词回炉':''} <span class="seconds"></span></div>

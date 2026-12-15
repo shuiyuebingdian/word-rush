@@ -366,6 +366,29 @@ footer{display:none}
 }
 
 .duel [data-option]{touch-action:none}
+.rushBanner:not(:empty){position:absolute;bottom:19%;left:50%;translate:-50% 0;display:grid;text-align:center;white-space:nowrap;pointer-events:none;filter:drop-shadow(0 4px 8px #0008);font-weight:900}
+.rushBanner b{font-size:clamp(18px,3vw,52px);line-height:1.35;letter-spacing:.05em;color:#371436;background:linear-gradient(#fff797,#ffb71b);border:2px solid #fff9b3;box-shadow:0 4px #c84c0e;transform:skew(-9deg);padding:0 .6em;border-radius:6px}
+.rushBanner span{background:#101532f5;border:1px solid #ffce50;border-top:none;border-radius:0 0 10px 10px;padding:.5em .65em .3em;margin:0 auto;font-size:clamp(12px,1.35vw,22px)}
+.rushing .board{border-color:#ffcc56;box-shadow:inset 0 4px 0 #ffcc56,0 0 18px #ffbe2438;background:linear-gradient(155deg,#362354,#101736 75%)}
+.rushing .question,.rushing .seconds:not(.urgent){color:#ffe779}
+.rushing .seconds{font-variant-numeric:tabular-nums;font-weight:900}
+.rushing .rules:before{content:none}
+.rushing .board:has(.bad) button:disabled:not(.bad,.good){opacity:.5}
+.clash{left:50%;--accent:#ffbd32;--delay:105ms;--power:1.5;z-index:1}
+.clash .trail:first-child{color:#ff633b}
+.clash .trail:nth-child(2){left:48%;right:auto;scale:-1 1;color:#48eaff}
+@media(max-width:740px), (max-height:600px){
+  .rushBanner:not(:empty){bottom:8%}
+  .rushBanner b{font-size:18px;padding:0 .35em}
+  .rushBanner span{font-size:11px}
+}
+@media(max-height:460px) and (orientation:landscape){
+  .duel .centerHud{display:flex;align-items:center}
+  .duel .score{font-size:12px;padding:3px 6px}
+  .rushBanner:not(:empty){bottom:7%;display:flex;align-items:center}
+  .rushBanner b{font-size:15px;z-index:1}
+  .rushBanner span{padding:.25em .65em .25em 1em;border:1px solid #ffce50;border-radius:0 8px 8px 0;margin-left:-6px}
+}
 @media (pointer:coarse) and (max-width:740px) and (orientation:portrait),
        (pointer:coarse) and (max-height:600px) and (orientation:landscape){
   .duel .stadium{height:clamp(100px,24dvh,185px);min-height:0}

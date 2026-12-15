@@ -1,5 +1,7 @@
 const app = document.querySelector('#app')
 let pool, players, phase, frame, last, countdown, skillTime
+const rushMs=5000, clashMs=120, rushDamage=300
+let rush, rushPlayed
 const $ = s => app.querySelector(s)
 const $$ = s => [...app.querySelectorAll(s)]
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -14,9 +16,12 @@ function start(){
   pool = words.filter(w=>config.topic==='全部'||w.topic===config.topic)
   players = sides.map(()=>({deck:[],retry:[],misses:new Map(),log:[],hp:config.hp,guardUsed:false,guard:false,combo:0,max:0,energy:0,total:0,hits:0,damage:0,lock:0}))
   players.forEach(newQuestion)
+  rush=null
+  rushPlayed=false
   app.innerHTML = `<div class="battle ${solo()?'solo':'duel'}">
     <div class="stadium"><div class="hud">${hud(0)}<div class="centerHud"><button class="pause" aria-label="暂停" onclick="pause()">Ⅱ</button>${series()?`<div class="score">${scoreText()}</div>`:''}</div>${hud(1)}</div>
-    <div class="racers">${sides.map((s,i)=>`<div class="racer ${s}">${sprite(heroId(i))}<div class="guardLabel"></div></div>`).join('')}</div></div>
+    <div class="racers">${sides.map((s,i)=>`<div class="racer ${s}">${sprite(heroId(i))}<div class="guardLabel"></div></div>`).join('')}</div>
+    <div class="rushBanner" role="status"></div></div>
     <div class="duo boards">${players.map(card).join('')}</div>
     <div class="rules">${campaign()?`第 ${stage} / ${courses.length} 关 · ${config.name}　·　`:''}连对 100 → 150 → 220　·　答错或超时给对方回血 100　·　答对 3 题放大招</div>
     <div class="overlay"></div></div>`
@@ -35,7 +40,9 @@ function start(){
 }
 function submit(i,j){
   const player=players[i]
-  if(phase!=='live'||player.pick!==null||(i===1&&solo())) return
+  if(phase!=='live'||(i===1&&solo())) return
+  if(rush) return submitRush(i,j)
+  if(player.pick!==null) return
   player.pick=j
 }
 app.addEventListener('click',e=>{
@@ -58,18 +65,30 @@ document.addEventListener('keydown',e=>{
     if(j>=0 && phase==='live'){e.preventDefault();submit(i,j)}
   })
 })
+function recordAnswer(p,word,ok){
+  p.total++
+  p.log.push([word,ok])
+  if(ok){
+    p.hits++
+    if(p.misses.has(word)) p.misses.set(word,true)
+  }else{
+    p.misses.set(word,false)
+    p.retry.push({word,after:p.total+2})
+  }
+}
+function markAnswer(board,correct,pick){
+  board.querySelectorAll('button').forEach((b,j)=>{
+    b.disabled=true
+    if(j===correct) b.classList.add('good')
+    else if(j===pick) b.classList.add('bad')
+  })
+}
 function resolve(i){
   const p=players[i], ok=p.pick===p.correct
-  p.total++
-  p.log.push([p.word,ok])
-  if(!ok){
-    p.misses.set(p.word,false)
-    p.retry.push({word:p.word,after:p.total+2})
-  }else if(p.misses.has(p.word)) p.misses.set(p.word,true)
+  recordAnswer(p,p.word,ok)
   p.lock=ok?560:1050
   const other=players[1-i]
   if(ok){
-    p.hits++
     p.energy++
     p.combo++
     p.max=Math.max(p.max,p.combo)
@@ -82,14 +101,115 @@ function resolve(i){
     if(heal) float(1-i,'+'+heal)
   }
   const board=$$('.board')[i]
-  board.querySelectorAll('button').forEach((b,j)=>{
-    b.disabled=true
-    if(j===p.correct) b.classList.add('good')
-    else if(j===p.pick) b.classList.add('bad')
-  })
+  markAnswer(board,p.correct,p.pick)
   board.querySelector('.feedback').textContent=ok?
-    (p.combo>1?p.combo+' 连击！':'答对了！')+(p.energy===2?' 再答对一题放大招':''):
+    (p.combo>1?p.combo+' 连击！':'答对了！')+(p.energy===2?' 再答对一道普通题放大招':''):
     (p.pick===-1?'超时':'答错')+' · '+p.word.en+' '+p.word.zh
+}
+function rushBanner(title,detail){
+  $('.rushBanner').innerHTML=`<b>${title}</b><span>${detail}</span>`
+}
+function prepareRush(){
+  rushPlayed=true
+  rush={stage:'ready',until:performance.now()+950,picks:[null,null],rules:$('.rules').textContent}
+  window.speechSynthesis?.cancel()
+  $('.boards').inert=true
+  rushBanner('准备抢答','同一道题 · 每人一次')
+  chargeSound()
+}
+function openRush(){
+  const q=rush.question=sharedQuestion()
+  rush.stage='open'
+  rush.until=rush.deadline=performance.now()+rushMs
+  $('.boards').innerHTML=players.map((_,i)=>card(q,i)).join('')
+  $('.boards').inert=false
+  $('.battle').classList.add('rushing')
+  rushBanner('同题抢答',`先答对 · 重击 ${rushDamage}`)
+  $('.rules').textContent='同时答对则攻击抵消　·　保持连击和能量　·　不回血'
+  $$('.feedback').forEach(el=>el.textContent='每人一次 · 抢错后对手仍可答题')
+  tone(784,.22,1568)
+  speak(q)
+}
+function submitRush(i,j){
+  // 用输入时刻截断对撞窗口，避免低帧率放宽判定。
+  const now=performance.now()
+  if(rush.stage!=='open'||rush.picks[i]!==null||now>=rush.until) return
+  rush.picks[i]=j
+  const board=$$('.board')[i]
+  const ok=j===rush.question.correct
+  if(ok){
+    rush.until=Math.min(rush.until,now+clashMs)
+  }else{
+    markAnswer(board,null,j)
+    board.querySelector('.feedback').textContent='抢错了 · 本题机会已用完'
+    $$('.feedback')[1-i].textContent='对手抢错 · 你还能答！'
+    wrongSound()
+  }
+  if(rush.picks.every(pick=>pick!==null)) finishRush()
+}
+function finishRush(){
+  const {word,correct}=rush.question
+  const winner=rush.picks.indexOf(correct)
+  const clash=rush.picks.every(pick=>pick===correct)
+  rush.stage='result'
+  rush.until=performance.now()+1300
+  window.speechSynthesis?.cancel()
+  $$('.board').forEach((board,i)=>{
+    const pick=rush.picks[i]
+    if(pick!==null) recordAnswer(players[i],word,pick===correct)
+    markAnswer(board,correct,pick)
+    const timer=board.querySelector('.seconds')
+    timer.textContent=pick===null?'未作答':pick===correct?'答对':'答错'
+    timer.removeAttribute('style')
+    timer.classList.remove('urgent')
+    board.querySelector('.feedback').textContent=word.en+' · '+word.zh
+  })
+  if(clash){
+    rushBanner('攻击对撞','势均力敌 · 伤害抵消')
+    strikeSound(3,true,true,.1)
+    if(!reducedMotion.matches) $('.racers').insertAdjacentHTML('beforeend',
+      '<div class="impact clash" aria-hidden="true"><i class="trail"></i><i class="trail"></i><i class="shock"></i><i class="flash"></i></div>')
+  }else if(winner>=0){
+    rushBanner('P'+(winner+1)+' 抢中！','强力重击')
+    damage(winner,rushDamage,true)
+    updateHud()
+  }else{
+    rushBanner(rush.picks.includes(null)?'时间到':'双方抢错','无人得分')
+    tone(330,.3,165)
+  }
+}
+function tickRush(now){
+  if(now>=rush.until){
+    if(rush.stage==='ready') openRush()
+    else if(rush.stage==='open') finishRush()
+    else{
+      $('.rules').textContent=rush.rules
+      rush=null
+      $('.rushBanner').replaceChildren()
+      $('.clash')?.remove()
+      $('.battle').classList.remove('rushing')
+      if(players.some(p=>!p.hp)) return knockout()
+      // 已结算的普通题换新，未作答的保留原题与剩余时间。
+      players.forEach(p=>{
+        if(p.lock){p.lock=0;newQuestion(p)}
+        speak(p)
+      })
+      $('.boards').innerHTML=players.map(card).join('')
+      return
+    }
+  }
+  if(rush.stage==='open'){
+    const left=Math.min(rushMs,rush.deadline-now)
+    for(const el of $$('.seconds')) showTimer(el,left,rushMs)
+  }
+}
+function showTimer(el,left,duration){
+  const text=duration?Math.ceil(left/1000)+' s':'∞'
+  if(duration){
+    el.style.setProperty('--time',left/duration)
+    el.classList.toggle('urgent',left<=2500)
+  }
+  if(el.textContent!==text) el.textContent=text
 }
 function tick(now){
   const dt=Math.max(0,now-last)
@@ -120,6 +240,8 @@ function tick(now){
       countdownSound(0)
       players.forEach(speak)
     }
+  }else if(phase==='live'&&rush){
+    tickRush(now)
   }else if(phase==='live'){
     players.forEach((p,i)=>{
       if(p.lock>0){
@@ -142,14 +264,7 @@ function tick(now){
         p.guardUsed=p.guard=true
         tone(680,.48,1550)
       }
-      const time=config.seconds?Math.ceil(p.time/1000)+' s':'∞'
-      const el=$$('.seconds')[i]
-      if(config.seconds){
-        const ratio=p.time/(config.seconds*1000)
-        el.style.setProperty('--time',ratio)
-        el.classList.toggle('urgent',p.time<=2500)
-      }
-      if(el.textContent!==time) el.textContent=time
+      showTimer($$('.seconds')[i],p.time,config.seconds*1000)
     })
     players.forEach((p,i)=>{if(!p.lock && p.pick!==null) resolve(i)})
     updateHud()
@@ -160,6 +275,7 @@ function tick(now){
       $('.overlay').innerHTML=players.map((p,i)=>p.energy===3?
         `<div class="burst ${sides[i]}" style="--accent:${hero(i)[3]}">${sprite(heroId(i))}<div><small>P${i+1} / ${hero(i)[1]}　 +300</small>${hero(i)[2]}</div></div>`:'').join('')
     }else if(players.some(p=>!p.hp)) knockout()
+    else if(!solo()&&!rushPlayed&&players.every(p=>p.energy===2)) prepareRush()
   }
   mixMusic(dt)
   frame=requestAnimationFrame(tick)
@@ -246,9 +362,14 @@ function pause(){
   if(phase==='paused'){
     phase='live'
     last=performance.now()
+    if(rush){
+      rush.until+=last-rush.pausedAt
+      if(rush.stage==='open') rush.deadline+=last-rush.pausedAt
+    }
     $('.overlay').innerHTML=''
   }else if(phase==='live'){
     phase='paused'
+    if(rush) rush.pausedAt=performance.now()
     window.speechSynthesis?.cancel()
     $('.overlay').innerHTML=`<div class="panel pauseMenu"><h2>对战暂停</h2>
       <div class="soundControls">
