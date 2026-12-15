@@ -2,6 +2,7 @@ const app = document.querySelector('#app')
 let pool, players, phase, frame, last, countdown, skillTime
 const $ = s => app.querySelector(s)
 const $$ = s => [...app.querySelectorAll(s)]
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 function newMatch(){
   scores.fill(0)
   start()
@@ -64,10 +65,8 @@ function resolve(i){
   p.lock=ok?560:1050
   const other=players[1-i]
   if(ok){
-    tone(450+Math.min(4,p.combo)*85,.2,970+Math.min(4,p.combo)*135)
     p.hits++
     p.energy++
-    $$('.racer')[i].animate([{translate:'0'},{translate:(i?'-':'')+'7vw -1vh'},{translate:'0'}],330)
     p.combo++
     p.max=Math.max(p.max,p.combo)
     damage(i,[100,150,220][Math.min(2,p.combo-1)])
@@ -99,7 +98,7 @@ function tick(now){
     if(skillTime<=0){
       $('.overlay').innerHTML=''
       players.forEach((p,i)=>{
-        if(p.energy===3){damage(i,300);p.energy=0}
+        if(p.energy===3){damage(i,300,true);p.energy=0}
       })
       updateHud()
       phase='live'
@@ -150,7 +149,7 @@ function tick(now){
     if(players.some(p=>p.energy===3)){
       phase='skill'
       skillTime=1080
-      tone(170,.85,1320)
+      chargeSound()
       $('.overlay').innerHTML=players.map((p,i)=>p.energy===3?
         `<div class="burst ${sides[i]}" style="--accent:${hero(i)[3]}">${sprite(heroId(i))}<div><small>P${i+1} / ${hero(i)[1]}　 +300</small>${hero(i)[2]}</div></div>`:'').join('')
     }else if(players.some(p=>!p.hp)) knockout()
@@ -181,7 +180,7 @@ function updateHud(){
     if(el.querySelector('em').textContent!==combo) el.querySelector('em').textContent=combo
   })
 }
-function damage(i,value){
+function damage(i,value,ultimate=false){
   const other=players[1-i]
   if(other.hp<=0) return
   const blocked=other.guard?Math.min(value,150):0
@@ -189,16 +188,51 @@ function damage(i,value){
   const amount=Math.min(other.hp,value-blocked)
   other.hp-=amount
   players[i].damage+=amount
-  const target=$$('.racer')[1-i].querySelector('.sprite')
-  target.animate([{filter:'brightness(2.6)',translate:'-8px'},{translate:'9px'},{translate:'-4px'},{filter:'brightness(1)',translate:'0'}],360)
-  float(1-i,blocked?(amount?'格挡 · −'+amount:'完全格挡'):'−'+amount)
+  const delay=reducedMotion.matches?0:105
+  strikeSound(players[i].combo,ultimate,blocked,delay/1000)
+  if(delay) strikeEffect(i,ultimate,blocked,delay)
+  float(1-i,blocked?(amount?'格挡 · −'+amount:'完全格挡'):'−'+amount,delay,ultimate)
 }
-function float(i,text){
+function strikeEffect(i,ultimate,blocked,delay){
+  const power=ultimate?4:Math.min(3,players[i].combo)
+  const direction=i?-1:1
+  const fighters=$$('.racer')
+  fighters[i].animate([
+    {translate:'0'},
+    {translate:direction*(3+power)+'vw -1vh',offset:.3},
+    {translate:'0'}
+  ],{duration:350,easing:'ease-out'})
+  const recoil=direction*(blocked?3:5+power*3)
+  fighters[1-i].querySelector('.sprite').animate([
+    {filter:'brightness(2.4)',translate:'0'},
+    {translate:recoil+'px -3%',offset:.18},
+    {translate:-recoil*.35+'px',offset:.46},
+    {translate:'0'}
+  ],{duration:300,delay})
+  const hit=document.createElement('div')
+  hit.className='impact '+sides[1-i]+(blocked?' parry':ultimate?' ultimate':'')
+  hit.setAttribute('aria-hidden','true')
+  hit.style.setProperty('--delay',delay+'ms')
+  hit.style.setProperty('--accent',blocked?'#69f8ff':hero(i)[3])
+  hit.style.setProperty('--power',.72+power*.18)
+  hit.innerHTML='<i class="trail"></i><i class="shock"></i><i class="flash"></i>'
+  const count=6+power*3
+  for(let n=0;n<count;n++){
+    const spark=document.createElement('i')
+    spark.className='spark'
+    spark.style.rotate=(360*n/count+13)+'deg'
+    hit.append(spark)
+  }
+  hit.onanimationend=e=>{if(e.target===hit) hit.remove()}
+  $('.racers').append(hit)
+}
+function float(i,text,delay=0,ultimate=false){
   const box=document.createElement('b')
   box.textContent=text
-  box.className='points'+(text.includes('格挡')?' blocked':text.startsWith('+')?' healed':'')
+  box.className='points '+sides[i]+(text.includes('格挡')?' blocked':text.startsWith('+')?' healed':ultimate?' heavy':'')
+  box.style.animationDelay=delay+'ms'
   box.onanimationend=()=>box.remove()
-  $$('.racer')[i].append(box)
+  $('.racers').append(box)
 }
 function pause(){
   if(phase==='paused'){
@@ -208,7 +242,7 @@ function pause(){
   }else if(phase==='live'){
     phase='paused'
     window.speechSynthesis?.cancel()
-    $('.overlay').innerHTML='<div class="panel"><h2>对战暂停</h2><button aria-label="切换声音" onclick="toggleSound(this)">'+icon(muted?'mute':'sound')+'</button> <button class="gold" onclick="pause()">继续</button> <button onclick="start()">重新开始</button> <button onclick="home()">回首页</button></div>'
+    $('.overlay').innerHTML='<div class="panel"><h2>对战暂停</h2><button aria-label="'+(muted?'打开声音':'静音')+'" onclick="toggleSound(this)">'+icon(muted?'mute':'sound')+'</button> <button class="gold" onclick="pause()">继续</button> <button onclick="start()">重新开始</button> <button onclick="home()">回首页</button></div>'
   }
 }
 document.addEventListener('keydown',e=>{if(e.code==='Escape'&&!e.repeat) pause()})
@@ -217,6 +251,10 @@ function knockout(){
   phase='ko'
   skillTime=720
   window.speechSynthesis?.cancel()
+  if(soundReady()){
+    soundLayer('triangle',196,49,.46,.095,.23)
+    soundLayer('noise',1200,150,.38,.15,.23)
+  }
   $('.overlay').innerHTML='<div class="ko">'+(players.every(p=>!p.hp)?'DOUBLE KO':'KO!')+'</div>'
 }
 function end(){

@@ -13,22 +13,82 @@ const icons={
   help:'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 4m0 3v.2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0'
 }
 const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg>`
-let muted=false, audio
-function tone(hz=680,seconds=.1,finish=hz){
-  if(muted||!window.AudioContext)return
-  audio??=new AudioContext()
+let muted=false, audio, soundOutput, noiseBuffer
+function soundReady(){
+  if(muted||!window.AudioContext) return false
+  if(!audio){
+    audio=new AudioContext()
+    soundOutput=audio.createGain()
+    soundOutput.connect(audio.destination)
+  }
   if(audio.state==='suspended') audio.resume().catch(()=>{})
-  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
-  o.frequency.value=hz
-  o.frequency.exponentialRampToValueAtTime(finish,t+seconds)
-  g.gain.setValueAtTime(.07,t)
-  g.gain.exponentialRampToValueAtTime(.0001,t+seconds)
-  o.connect(g).connect(audio.destination)
-  o.start()
-  o.stop(t+seconds)
+  return true
+}
+function soundLayer(type,hz,finish,seconds,volume,delay=0,attack=.004){
+  const start=audio.currentTime+delay
+  const gain=audio.createGain()
+  let source, frequency
+  if(type==='noise'){
+    if(!noiseBuffer){
+      noiseBuffer=audio.createBuffer(1,audio.sampleRate,audio.sampleRate)
+      const samples=noiseBuffer.getChannelData(0)
+      for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1
+    }
+    source=audio.createBufferSource()
+    source.buffer=noiseBuffer
+    const filter=audio.createBiquadFilter()
+    filter.type='bandpass'
+    frequency=filter.frequency
+    source.connect(filter).connect(gain)
+  }else{
+    source=audio.createOscillator()
+    source.type=type
+    frequency=source.frequency
+    source.connect(gain)
+  }
+  frequency.setValueAtTime(hz,start)
+  frequency.exponentialRampToValueAtTime(finish,start+seconds)
+  gain.gain.setValueAtTime(0,start)
+  gain.gain.linearRampToValueAtTime(volume,start+attack)
+  gain.gain.exponentialRampToValueAtTime(.0001,start+seconds)
+  gain.connect(soundOutput)
+  source.start(start)
+  source.stop(start+seconds)
+}
+function tone(hz=680,seconds=.1,finish=hz){
+  if(soundReady()) soundLayer('sine',hz,finish,seconds,.07)
+}
+function strikeSound(combo,ultimate,blocked,delay){
+  if(!soundReady()) return
+  const power=ultimate?4:Math.min(3,combo)
+  soundLayer('noise',550,3200,.14,.13,0,.065)
+  if(blocked){
+    soundLayer('triangle',1450,1250,.3,.09,delay)
+    soundLayer('sine',2110,2090,.42,.05,delay+.03)
+    return
+  }
+  // 低频冲击和短噪声同拍，较高的音符在手机扬声器上突出连击。
+  soundLayer('sine',205,ultimate?42:64,.22+.07*power,.12+.023*power,delay)
+  soundLayer('noise',2600,360,.12+.03*power,.19,delay)
+  const note=[0,523,659,784,1047][power]
+  soundLayer('triangle',note*1.35,note,.2,.065,delay+.015)
+  if(power>=2) soundLayer('sine',note*1.5,note*1.5,.23,.043,delay+.075)
+  if(ultimate){
+    soundLayer('noise',680,95,.72,.24,delay+.035)
+    soundLayer('triangle',145,56,.54,.11,delay+.055)
+  }
+}
+function chargeSound(){
+  if(!soundReady()) return
+  soundLayer('noise',280,3600,.85,.14,.18,.72)
+  soundLayer('triangle',110,660,.84,.075,.19,.69)
+  ;[392,523,659,784,1047].forEach((note,i)=>{
+    soundLayer('sine',note,note,.24,.075,.22+i*.135)
+  })
 }
 function toggleSound(el){
   muted=!muted
+  if(soundOutput) soundOutput.gain.setTargetAtTime(muted?0:1,audio.currentTime,.006)
   if(muted) window.speechSynthesis?.cancel()
   el.innerHTML=icon(muted?'mute':'sound')
   el.setAttribute('aria-label',muted?'打开声音':'静音')
