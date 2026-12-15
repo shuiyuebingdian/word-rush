@@ -22,6 +22,10 @@ function start(){
     <div class="rules">${campaign()?`第 ${stage} / ${courses.length} 关 · ${config.name}　·　`:''}连对 100 → 150 → 220　·　答错或超时给对方回血 100　·　答对 3 题放大招</div>
     <div class="overlay"></div></div>`
   phase='count'
+  battleMusic.currentTime=0
+  battleMusic.playbackRate=1
+  battleMusic.volume=.3
+  syncMusic()
   countdown=3000
   skillTime=0
   updateHud()
@@ -154,6 +158,7 @@ function tick(now){
         `<div class="burst ${sides[i]}" style="--accent:${hero(i)[3]}">${sprite(heroId(i))}<div><small>P${i+1} / ${hero(i)[1]}　 +300</small>${hero(i)[2]}</div></div>`:'').join('')
     }else if(players.some(p=>!p.hp)) knockout()
   }
+  mixMusic(dt)
   frame=requestAnimationFrame(tick)
 }
 function hud(i){
@@ -242,13 +247,24 @@ function pause(){
   }else if(phase==='live'){
     phase='paused'
     window.speechSynthesis?.cancel()
-    $('.overlay').innerHTML='<div class="panel"><h2>对战暂停</h2><button aria-label="'+(muted?'打开声音':'静音')+'" onclick="toggleSound(this)">'+icon(muted?'mute':'sound')+'</button> <button class="gold" onclick="pause()">继续</button> <button onclick="start()">重新开始</button> <button onclick="home()">回首页</button></div>'
+    $('.overlay').innerHTML=`<div class="panel pauseMenu"><h2>对战暂停</h2>
+      <div class="soundControls">
+        <button aria-label="${muted?'打开声音':'静音'}" onclick="toggleSound(this)">${icon(muted?'mute':'sound')}</button>
+        <button aria-label="战斗配乐" aria-pressed="${musicEnabled}" onclick="toggleMusic(this)">${musicEnabled?'配乐开':'配乐关'}</button>
+      </div>
+      <button class="gold" onclick="pause()">继续</button>
+      <button onclick="start()">重新开始</button><button onclick="home()">回首页</button></div>`
   }
+  syncMusic()
 }
 document.addEventListener('keydown',e=>{if(e.code==='Escape'&&!e.repeat) pause()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&phase==='live') pause()})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&phase==='live') pause()
+  else syncMusic()
+})
 function knockout(){
   phase='ko'
+  syncMusic()
   skillTime=720
   window.speechSynthesis?.cancel()
   if(soundReady()){

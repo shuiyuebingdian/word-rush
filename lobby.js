@@ -14,6 +14,41 @@ const icons={
 }
 const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg>`
 let muted=false, audio, soundOutput, noiseBuffer
+const battleMusic=new Audio('assets/battle.mp3')
+battleMusic.loop=true
+battleMusic.volume=.3
+let musicEnabled=true
+
+function syncMusic(){
+  if(muted||!musicEnabled||document.hidden||!['count','live','skill'].includes(phase)){
+    battleMusic.pause()
+  }else if(battleMusic.paused){
+    // 浏览器限制媒体播放时，答题和音效仍可正常运行。
+    battleMusic.play().catch(()=>{})
+  }
+}
+function mixMusic(dt){
+  if(battleMusic.paused) return
+  const critical=players.some(p=>p.hp<=config.hp*.35)
+  const rate=critical?170/160:1
+  if(battleMusic.playbackRate!==rate) battleMusic.playbackRate=rate
+  const reading=config.speak&&window.speechSynthesis?.speaking
+  const hitting=players.some(p=>p.lock>365&&p.pick===p.correct)
+  let target=.3
+  if(reading) target=.07
+  else if(phase==='skill') target=.11
+  else if(hitting) target=.17
+  const delta=target-battleMusic.volume
+  if(Math.abs(delta)>.001){
+    const fade=delta<0?45:250
+    battleMusic.volume+=delta*(1-Math.exp(-dt/fade))
+  }
+}
+function toggleMusic(el){
+  musicEnabled=!musicEnabled
+  el.setAttribute('aria-pressed',musicEnabled)
+  el.textContent=musicEnabled?'配乐开':'配乐关'
+}
 function soundReady(){
   if(muted||!window.AudioContext) return false
   if(!audio){
@@ -120,6 +155,7 @@ function help(){
 function page(html,type='page'){
   cancelAnimationFrame(frame)
   phase='menu'
+  syncMusic()
   window.speechSynthesis?.cancel()
   app.innerHTML=`<div class="${type}">${html}</div>`
   window.scrollTo(0,0)
