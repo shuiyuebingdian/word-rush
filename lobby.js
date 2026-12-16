@@ -13,7 +13,7 @@ const icons={
   help:'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 4m0 3v.2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0'
 }
 const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[id]}"/></svg>`
-let muted=false, audio, soundOutput, noiseBuffer, musicSource, musicGain
+let muted=false, audio, soundMix, soundOutput, noiseBuffer, musicSource, musicGain
 const battleMusic=new Audio('assets/battle.mp3')
 battleMusic.loop=true
 const musicVolume=.14
@@ -37,7 +37,7 @@ function setMusicVolume(value){
 function mixMusic(dt){
   if(battleMusic.paused) return
   const critical=players.some(p=>p.hp<=config.hp*.35)
-  const rate=critical?170/160:1
+  const rate=finalDuel?180/160:critical?170/160:1
   if(battleMusic.playbackRate!==rate) battleMusic.playbackRate=rate
   const reading=config.speak&&window.speechSynthesis?.speaking
   const answering=players.some(p=>p.lock>0)
@@ -56,6 +56,20 @@ function toggleMusic(el){
   el.setAttribute('aria-pressed',musicEnabled)
   el.textContent=musicEnabled?'配乐开':'配乐关'
 }
+function createSoundMix(context,output){
+  // 双方普通攻击和手动大招可能同帧落地。为四次命中预留空间，低于 0.72 的信号保持原样。
+  const mix=context.createGain()
+  mix.gain.value=.25
+  const limiter=context.createWaveShaper()
+  const curve=new Float32Array(4097)
+  for(let i=0;i<curve.length;i++){
+    const x=(i-2048)/512
+    curve[i]=Math.abs(x)<=.72?x:Math.sign(x)*(.72+.24*Math.tanh((Math.abs(x)-.72)/.24))
+  }
+  limiter.curve=curve
+  mix.connect(limiter).connect(output)
+  return mix
+}
 function soundReady(){
   const AudioEngine=window.AudioContext||window.webkitAudioContext
   if(muted||!AudioEngine) return false
@@ -67,13 +81,14 @@ function soundReady(){
     audio=new AudioEngine()
     soundOutput=audio.createGain()
     soundOutput.connect(audio.destination)
+    soundMix=createSoundMix(audio,soundOutput)
     // iOS 忽略媒体元素 volume。网址模式改用 Web Audio 控制配乐增益。
     // file 地址保留原生播放，兼容 Chrome 离线打开的跨源限制。
     if(location.protocol!=='file:'){
       musicGain=audio.createGain()
       musicGain.gain.value=musicLevel
       musicSource=audio.createMediaElementSource(battleMusic)
-      musicSource.connect(musicGain).connect(soundOutput)
+      musicSource.connect(musicGain).connect(soundMix)
       battleMusic.volume=1
     }
   }
@@ -107,7 +122,7 @@ function soundLayer(type,hz,finish,seconds,volume,delay=0,attack=.004){
   gain.gain.setValueAtTime(0,start)
   gain.gain.linearRampToValueAtTime(volume,start+attack)
   gain.gain.exponentialRampToValueAtTime(.0001,start+seconds)
-  gain.connect(soundOutput)
+  gain.connect(soundMix)
   source.start(start)
   source.stop(start+seconds)
 }
@@ -198,8 +213,10 @@ function help(){
   <p>左边用 A S D F，右边用 J K L 和分号。双人可同时操作。单人用左边。</p>
   <p>连对依次造成 100、150、220 点伤害。答错或超时会断连，还会让对手恢复 100 点血。</p>
   <p>血量降至 35% 或以下时，答对可激活护盾，下一次受击最多抵消 150 点伤害。每人每局一次。</p>
-  <p>普通题每答对一题亮一格，集满三格自动追加 300 伤害。答错保留能量。按 Esc 可暂停。</p>
+  <p>普通题答对亮一格，答错保留能量。经典对战和单人模式集满三格自动追加 300 伤害。按 Esc 可暂停。</p>
   <p>双人每局首次双方都亮两格时，限时 ${rushMs/1000} 秒抢同一题。每人一次，抢错对手还能答。先答对重击 ${rushDamage} 点，${clashMs} 毫秒内都答对则攻击抵消。抢答不改变连击、能量，也不回血。</p>
+  <p><b>战术对战</b>　若有人先满三格，立即触发本局抢答。平时满能量后可保留或出招。P1 用 Q 放大招、W 开屏障，P2 用 U、I，也可点题板下方按钮。屏障 4 秒内最多吸收 360 伤害。回炉改对每词首次多打 40。</p>
+  <p>双人双方血量均不高于 35% 时进入决胜。战术对战中，敌方蓄力时答对普通题可抵消本次大招的 150 伤害。</p>
   <button class="gold" onclick="this.closest('dialog').close()">知道了</button>`
   dialog.onclose=()=>dialog.remove()
   document.body.append(dialog)
@@ -238,15 +255,18 @@ function setup(play=config.play){
   const categories=['全部',...Object.keys(topics)]
   page(`${heading(play+' · 备战','home()')}
     <div class="setup duo">
-    <section class="panel"><small>01　WORD BANK</small><h2>高考词汇</h2>
+    <section class="panel">
+    ${!solo()?`<div class="modeSelect"><b>对战方式</b>${choices('battleMode',[['经典对战','经典对战'],['战术对战','战术对战']])}</div>
+    <p>${tactical()?'满三格自己选时机，放英雄大招或开屏障。错词回炉改对可反击。':'三格自动放大招，六位英雄伤害相同。'}</p>`:''}
+    <h2>高考词汇</h2>
     ${choices('topic',categories.map(t=>[t,(t==='全部'?'全部主题':t)+'<span>'+(t==='全部'?words.length:words.filter(x=>x.topic===t).length)+' 词</span>']))}
     <p>自编高考常见词练习包，开局自动洗牌。</p>
     ${!solo()?'<h3>赛制</h3>'+choices('wins',[[1,'一局定胜负'],[2,'三局两胜']])+'<p>'+(series()?'先赢两局拿下系列赛，平局加赛。':'一局分胜负，赛后可以立即再战。')+'</p>':''}
     ${play==='挑战电脑'?'<h3>电脑难度</h3>'+choices('difficulty',[[1,'入门'],[2,'标准'],[3,'高手']]):''}
     </section>
-    <section class="panel"><small>02　MATCH RULES</small><h2>对战规则</h2>
+    <section class="panel"><h2>对战规则</h2>
     <h3>题型</h3>${choices('mode',['英选中','中选英','看图','混合'].map(x=>[x,x]))}
-    <p>${['看图','混合'].includes(config.mode)?'优先出图题，无图时改为英选中。':''}${solo()?'答对即可攻击。':`双方首次同为两格能量时，抢答同一题（限 ${rushMs/1000} 秒）。`}</p>
+    <p>${['看图','混合'].includes(config.mode)?'优先出图题，无图时改为英选中。':''}${solo()?'答对即可攻击。':`双方同为两格${tactical()?'或一方先满三格':''}时，抢答同一题（每局一次，限 ${rushMs/1000} 秒）。`}</p>
     <h3>对局长度</h3>${choices('hp',[[1200,'短局'],[2000,'标准'],[3000,'长局']])}
     <h3>${solo()?'每题':'普通题'}时间</h3>${choices('seconds',[5,8,10,15,0].map(n=>[n,n?n+' 秒':'不限时']))}
     <h3>英文读词</h3>${choices('speak',[[false,'关'],[true,'开']])}
@@ -285,6 +305,7 @@ function heroPanel(i){
   return `<section class="panel team ${sides[i]}">
     <div class="heroIntro"><div><small>P${i+1} / ${i&&config.play!=='双人对战'?'电脑':'玩家'}</small><h2>${hero(i)[0]}</h2>
     <em>${hero(i)[1]}</em><p>${icon('bolt')}${hero(i)[2]}</p></div>${sprite(picks[i])}</div>
+    ${tactical()?`<div class="skillInfo"><b>${skillFor(i).description}</b><span>${skillKeys[i][0]} 大招 · 蓄力 ${(skillFor(i).delay||800)/1000} 秒　 /　${skillKeys[i][1]} 屏障 · 4 秒抵挡 360</span></div>`:''}
     <div class="roster">${heroes.map(([name],j)=>`<button aria-pressed="${picks[i]===j}" onclick="pick(${i},${j})">${sprite(j)}${name}</button>`).join('')}</div>
     <div class="name"><input ${i&&solo()?'disabled':''} maxlength="8" aria-label="P${i+1} 昵称" placeholder="昵称（选填）" value="${i&&solo()?'电脑':escapeText(names[i])}" oninput="names[${i}]=this.value"><button onclick="pick(${i},(picks[${i}]+1+Math.floor(Math.random()*5))%6)">${icon('shuffle')}随机</button></div>
   </section>`

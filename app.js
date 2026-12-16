@@ -1,7 +1,7 @@
 const app = document.querySelector('#app')
 let pool, players, phase, frame, last, countdown, skillTime
 const rushMs=5000, clashMs=120, rushDamage=300
-let rush, rushPlayed
+let rush, rushPlayed, rushReport, finalDuel
 const $ = s => app.querySelector(s)
 const $$ = s => [...app.querySelectorAll(s)]
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -14,16 +14,22 @@ function start(){
   window.scrollTo(0,0)
   window.speechSynthesis?.cancel()
   pool = words.filter(w=>config.topic==='全部'||w.topic===config.topic)
-  players = sides.map(()=>({deck:[],retry:[],misses:new Map(),log:[],hp:config.hp,guardUsed:false,guard:false,combo:0,max:0,energy:0,total:0,hits:0,damage:0,lock:0}))
+  players = sides.map(()=>({
+    deck:[],retry:[],misses:new Map(),corrected:new Set(),log:[],
+    hp:config.hp,guardUsed:false,guard:false,combo:0,max:0,energy:0,total:0,hits:0,damage:0,lock:0,
+    ward:0,wardTime:0,cast:null,action:null,fast:0,casts:0,blocks:0
+  }))
   players.forEach(newQuestion)
   rush=null
   rushPlayed=false
-  app.innerHTML = `<div class="battle ${solo()?'solo':'duel'}">
+  rushReport='本局未触发抢答'
+  finalDuel=false
+  app.innerHTML = `<div class="battle ${solo()?'solo':'duel'}${tactical()?' tactics':''}">
     <div class="stadium"><div class="hud">${hud(0)}<div class="centerHud"><button class="pause" aria-label="暂停" onclick="pause()">Ⅱ</button>${series()?`<div class="score">${scoreText()}</div>`:''}</div>${hud(1)}</div>
     <div class="racers">${sides.map((s,i)=>`<div class="racer ${s}">${sprite(heroId(i))}<div class="guardLabel"></div></div>`).join('')}</div>
-    <div class="rushBanner" role="status"></div></div>
-    <div class="duo boards">${players.map(card).join('')}</div>
-    <div class="rules">${campaign()?`第 ${stage} / ${courses.length} 关 · ${config.name}　·　`:''}连对 100 → 150 → 220　·　答错或超时给对方回血 100　·　答对 3 题放大招</div>
+    <div class="rushBanner" role="status"></div><div class="finalFlag">决 胜</div></div>
+    <div class="duo boards">${players.map(station).join('')}</div>
+    <div class="rules">${campaign()?`第 ${stage} / ${courses.length} 关 · ${config.name}　·　`:''}${tactical()?'满三格任选一次　·　大招攻击对手　·　屏障 4 秒抵挡 360　·　回炉改对 +40':'连对 100 → 150 → 220　·　答错或超时给对方回血 100　·　答对 3 题放大招'}</div>
     <div class="overlay"></div></div>`
   phase='count'
   battleMusic.currentTime=0
@@ -38,6 +44,25 @@ function start(){
   last=performance.now()
   frame=requestAnimationFrame(tick)
 }
+function station(p,i){
+  if(!tactical()) return card(p,i)
+  const [attack,defend]=skillKeys[i]
+  return `<div class="station ${sides[i]}">${card(p,i)}
+    <div class="skillBar">
+      <button disabled data-side="${i}" data-action="attack" aria-label="P${i+1} 大招"><kbd>${attack}</kbd>${hero(i)[2]}</button>
+      <button disabled data-side="${i}" data-action="defend" aria-label="P${i+1} 屏障"><kbd>${defend}</kbd>屏障</button>
+    </div></div>`
+}
+function queueSkill(i,action){
+  if(!tactical()||phase!=='live'||rush) return
+  const p=players[i]
+  if(p.energy===3&&!p.cast&&!p.action) p.action=action
+}
+function pressButton(button){
+  const {side,action,option}=button.dataset
+  if(action) queueSkill(+side,action)
+  else submit(+side,+option)
+}
 function submit(i,j){
   const player=players[i]
   if(phase!=='live'||(i===1&&solo())) return
@@ -46,20 +71,26 @@ function submit(i,j){
   player.pick=j
 }
 app.addEventListener('click',e=>{
-  const button=e.target.closest('[data-option]')
-  if(button && (e.pointerType!=='touch'||!button.closest('.duel'))) submit(+button.dataset.side,+button.dataset.option)
+  const button=e.target.closest('[data-option],[data-action]')
+  if(button && (e.pointerType!=='touch'||!button.closest('.duel'))) pressButton(button)
 })
 app.addEventListener('pointerup',e=>{
   if(e.pointerType!=='touch') return
-  const button=e.target.closest('.duel [data-option]:enabled')
+  const button=e.target.closest('.duel :is([data-option],[data-action]):enabled')
   // 触点离开原按钮或题板已换题时，不提交这次触摸。
   if(button?.hasPointerCapture(e.pointerId) && button.contains(document.elementFromPoint(e.clientX,e.clientY))){
-    submit(+button.dataset.side,+button.dataset.option)
+    pressButton(button)
   }
 })
 document.addEventListener('keydown',e=>{
   if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.matches?.('input,textarea')) return
   const code=e.code==='Semicolon'?';':e.code.replace(/^Key/,'')
+  if(tactical()&&phase==='live') skillKeys.forEach(([attack,defend],i)=>{
+    if(code===attack||code===defend){
+      e.preventDefault()
+      queueSkill(i,code===attack?'attack':'defend')
+    }
+  })
   keys.forEach((row,i)=>{
     const j=row.indexOf(code)
     if(j>=0 && phase==='live'){e.preventDefault();submit(i,j)}
@@ -83,28 +114,42 @@ function markAnswer(board,correct,pick){
     else if(j===pick) b.classList.add('bad')
   })
 }
-function resolve(i){
+function resolve(i,low){
   const p=players[i], ok=p.pick===p.correct
+  const correction=ok&&p.review&&!p.corrected.has(p.word)
   recordAnswer(p,p.word,ok)
   p.lock=ok?560:1050
   const other=players[1-i]
+  const board=$$('.board')[i], feedback=board.querySelector('.feedback')
   if(ok){
-    p.energy++
+    p.energy=Math.min(3,p.energy+1)
     p.combo++
     p.max=Math.max(p.max,p.combo)
-    damage(i,[100,150,220][Math.min(2,p.combo-1)])
+    const quick=p.elapsed<=quickLimit(p)
+    if(quick) p.fast++
+    if(correction) p.corrected.add(p.word)
+    const bonus=correction&&tactical()?40:0
+    const parry=finalDuel&&other.cast&&!other.cast.parried
+    if(parry) other.cast.parried=true
+    const grade=parry?'parry':correction?'review':low?'counter':p.combo>=3?'combo':quick?'quick':'hit'
+    const labels={parry:'决胜反制',review:bonus?'回炉反击 +40':'回炉改对',counter:'绝地反击',combo:'连击爆发',quick:'闪答',hit:'命中'}
+    const message=(grade==='combo'?p.combo+' 连击！':labels[grade]+(p.combo>1?' · '+p.combo+' 连击':''))+
+      (grade==='quick'?' · '+(p.elapsed/1000).toFixed(2)+' 秒':'')
+    feedback.classList.add(grade)
+    feedback.textContent=message+(p.energy===3&&tactical()?' · 能量已满':'')
+    if(grade!=='hit') hitTag(i,grade,grade==='combo'?'×'+p.combo+' 连击':labels[grade])
+    if(grade==='quick') tone(988,.12,1568)
+    if(grade==='review'||grade==='counter'||grade==='parry') tone(392,.26,grade==='review'?1319:1047)
+    damage(i,[100,150,220][Math.min(2,p.combo-1)]+bonus,false,labels[grade])
   }else{
     wrongSound()
     p.combo=0
     const heal=Math.min(100,config.hp-other.hp)
     other.hp+=heal
     if(heal) float(1-i,'+'+heal)
+    feedback.textContent=(p.pick===-1?'超时':'答错')+' · '+p.word.en+' '+p.word.zh
   }
-  const board=$$('.board')[i]
   markAnswer(board,p.correct,p.pick)
-  board.querySelector('.feedback').textContent=ok?
-    (p.combo>1?p.combo+' 连击！':'答对了！')+(p.energy===2?' 再答对一道普通题放大招':''):
-    (p.pick===-1?'超时':'答错')+' · '+p.word.en+' '+p.word.zh
 }
 function rushBanner(title,detail){
   $('.rushBanner').innerHTML=`<b>${title}</b><span>${detail}</span>`
@@ -171,12 +216,13 @@ function finishRush(){
       '<div class="impact clash" aria-hidden="true"><i class="trail"></i><i class="trail"></i><i class="shock"></i><i class="flash"></i></div>')
   }else if(winner>=0){
     rushBanner('P'+(winner+1)+' 抢中！','强力重击')
-    damage(winner,rushDamage,true)
+    damage(winner,rushDamage,true,'抢答重击')
     updateHud()
   }else{
     rushBanner(rush.picks.includes(null)?'时间到':'双方抢错','无人得分')
     tone(330,.3,165)
   }
+  rushReport=word.en+' · '+word.zh+'　'+$('.rushBanner b').textContent
 }
 function tickRush(now){
   if(now>=rush.until){
@@ -194,7 +240,8 @@ function tickRush(now){
         if(p.lock){p.lock=0;newQuestion(p)}
         speak(p)
       })
-      $('.boards').innerHTML=players.map(card).join('')
+      $('.boards').innerHTML=players.map(station).join('')
+      updateHud()
       return
     }
   }
@@ -211,6 +258,47 @@ function showTimer(el,left,duration){
   }
   if(el.textContent!==text) el.textContent=text
 }
+function addWard(p,value){
+  p.ward=Math.max(p.ward,value)
+  p.wardTime=4000
+  tone(520,.32,1340)
+}
+function beginSkills(dt){
+  // 双方先按同一份血量判断反击，再应用恢复与屏障。所有时长只消耗普通对战时间。
+  const health=players.map(p=>p.hp)
+  players.forEach((p,i)=>{
+    p.wardTime=Math.max(0,p.wardTime-dt)
+    if(!p.wardTime) p.ward=0
+    if(p.cast) p.cast.left-=dt
+    if(!p.action) return
+    p.energy=0
+    if(p.action==='defend'){
+      addWard(p,360)
+      p.blocks++
+    }else{
+      const skill=skillFor(i)
+      const extra=health[i]<health[1-i]?skill.comeback||0:0
+      p.cast={left:skill.delay||800,power:skill.power+extra,parried:false}
+      p.casts++
+      if(skill.ward) addWard(p,skill.ward)
+      if(skill.heal){
+        const heal=Math.min(config.hp-p.hp,skill.heal)
+        p.hp+=heal
+        if(heal) float(i,'+'+heal)
+      }
+      tone(180,p.cast.left/1000,880)
+    }
+    p.action=null
+  })
+}
+function landSkills(){
+  players.forEach((p,i)=>{
+    if(!p.cast||p.cast.left>0) return
+    if(players[1-i].hp>0) hitTag(i,'special',hero(i)[2])
+    damage(i,p.cast.power,true,hero(i)[2],skillFor(i).pierce,p.cast.parried)
+    p.cast=null
+  })
+}
 function tick(now){
   const dt=Math.max(0,now-last)
   last=now
@@ -222,7 +310,7 @@ function tick(now){
     if(skillTime<=0){
       $('.overlay').innerHTML=''
       players.forEach((p,i)=>{
-        if(p.energy===3){damage(i,300,true);p.energy=0}
+        if(p.energy===3){damage(i,300,true,hero(i)[2]);p.energy=0}
       })
       updateHud()
       phase='live'
@@ -243,6 +331,7 @@ function tick(now){
   }else if(phase==='live'&&rush){
     tickRush(now)
   }else if(phase==='live'){
+    if(tactical()) beginSkills(dt)
     players.forEach((p,i)=>{
       if(p.lock>0){
         p.lock=Math.max(0,p.lock-dt)
@@ -251,9 +340,12 @@ function tick(now){
           speak(p)
           $$('.board')[i].outerHTML=card(p,i)
         }
-      }else if(config.seconds){
-        p.time=Math.max(0,p.time-dt)
-        if(!p.time && p.pick===null) p.pick=-1
+      }else{
+        p.elapsed+=dt
+        if(config.seconds){
+          p.time=Math.max(0,p.time-dt)
+          if(!p.time && p.pick===null) p.pick=-1
+        }
       }
       if(i&&solo()&&!p.lock&&p.pick===null){
         p.think-=dt
@@ -266,16 +358,19 @@ function tick(now){
       }
       showTimer($$('.seconds')[i],p.time,config.seconds*1000)
     })
-    players.forEach((p,i)=>{if(!p.lock && p.pick!==null) resolve(i)})
+    const low=players.map(p=>p.hp<=config.hp*.35)
+    players.forEach((p,i)=>{if(!p.lock && p.pick!==null) resolve(i,low[i])})
+    if(tactical()) landSkills()
     updateHud()
-    if(players.some(p=>p.energy===3)){
+    const full=players.some(p=>p.energy===3)
+    if(full&&!tactical()){
       phase='skill'
       skillTime=1080
       chargeSound()
       $('.overlay').innerHTML=players.map((p,i)=>p.energy===3?
         `<div class="burst ${sides[i]}" style="--accent:${hero(i)[3]}">${sprite(heroId(i))}<div><small>P${i+1} / ${hero(i)[1]}　 +300</small>${hero(i)[2]}</div></div>`:'').join('')
     }else if(players.some(p=>!p.hp)) knockout()
-    else if(!solo()&&!rushPlayed&&players.every(p=>p.energy===2)) prepareRush()
+    else if(!solo()&&!rushPlayed&&(players.every(p=>p.energy===2)||full)) prepareRush()
   }
   mixMusic(dt)
   frame=requestAnimationFrame(tick)
@@ -284,7 +379,33 @@ function hud(i){
   return `<div class="status ${sides[i]}"><div class="line"><b>P${i+1}　${playerName(i)}</b><span class="hp"></span></div><div class="track"><div></div></div><div class="line"><strong></strong><em></em></div></div>`
 }
 const canGuard=p=>!p.guardUsed && p.hp>0 && p.hp<=config.hp*.35
+function updateSkills(p,i){
+  const station=$$('.station')[i]
+  const ready=p.energy===3&&!p.cast
+  station.classList.toggle('ready',ready)
+  for(const button of station.querySelectorAll('[data-action]')){
+    if(button.disabled===ready) button.disabled=!ready
+  }
+  const enemy=players[1-i].cast
+  const signal=station.querySelector('.signal')
+  const text=enemy?(enemy.parried?'已反制':finalDuel?'答对反制':'大招来袭')+' '+(Math.ceil(enemy.left/100)/10).toFixed(1)+'s':
+    p.cast?hero(i)[2]+' 蓄力':ready?'满能量':''
+  if(signal.textContent!==text) signal.textContent=text
+  station.classList.toggle('incoming',!!enemy&&!enemy.parried)
+  station.classList.toggle('casting',!!p.cast)
+}
 function updateHud(){
+  if(!solo()&&!finalDuel&&players.every(p=>p.hp>0&&p.hp<=config.hp*.35)){
+    finalDuel=true
+    $('.battle').classList.add('finalDuel')
+    const hint=tactical()?'决胜 · 敌方蓄力时答对普通题，本次大招减伤 150':'决胜 · 抓住最后一击！'
+    if(rush) rush.rules=hint
+    else $('.rules').textContent=hint
+    if(soundReady()){
+      soundLayer('triangle',110,65,.38,.13)
+      soundLayer('triangle',165,82,.48,.12,.18)
+    }
+  }
   $$('.status').forEach((el,i)=>{
     const p=players[i], text=p.hp+' / '+config.hp
     if(el.querySelector('.hp').textContent!==text){
@@ -292,30 +413,43 @@ function updateHud(){
       el.querySelector('.track div').style.width=(100*p.hp/config.hp)+'%'
     }
     const racer=$$('.racer')[i], label=racer.querySelector('.guardLabel')
-    const guardText=p.guard?'护盾 · 减伤 150':canGuard(p)?'答对开启护盾':''
+    const guardText=p.ward?'屏障 '+p.ward+' · '+Math.ceil(p.wardTime/1000)+'s':p.guard?'护盾 · 减伤 150':canGuard(p)?'答对开启护盾':''
     if(label.textContent!==guardText){
       label.textContent=guardText
-      racer.classList.toggle('shielded',p.guard)
+      racer.classList.toggle('shielded',p.guard||p.ward>0)
     }
     el.classList.toggle('critical',p.hp<=config.hp*.35)
     const charge='◆'.repeat(p.energy)+'◇'.repeat(3-p.energy)
     if(el.querySelector('strong').textContent!==charge) el.querySelector('strong').textContent=charge
     const combo='COMBO × '+p.combo
     if(el.querySelector('em').textContent!==combo) el.querySelector('em').textContent=combo
+    if(tactical()&&!rush) updateSkills(p,i)
   })
 }
-function damage(i,value,ultimate=false){
+function damage(i,value,ultimate=false,source='',pierce=0,parried=false){
   const other=players[1-i]
   if(other.hp<=0) return
-  const blocked=other.guard?Math.min(value,150):0
-  other.guard=false
+  // 先结算决胜反制，再扣限时屏障，最后使用一次性残血护盾。
+  let blocked=parried?Math.min(value,150):0
+  // 破防会先消耗对应的防护量，不能把它留给下一次攻击。
+  const shattered=Math.min(other.ward,pierce)
+  other.ward-=shattered
+  pierce-=shattered
+  const absorbed=Math.min(other.ward,value-blocked)
+  other.ward-=absorbed
+  blocked+=absorbed
+  if(other.guard&&value>blocked){
+    blocked+=Math.min(150-pierce,value-blocked)
+    other.guard=false
+  }
   const amount=Math.min(other.hp,value-blocked)
   other.hp-=amount
   players[i].damage+=amount
+  if(!other.hp) players[i].finish=source+' · '+amount
   const delay=reducedMotion.matches?0:105
   strikeSound(players[i].combo,ultimate,blocked,delay/1000)
   if(delay) strikeEffect(i,ultimate,blocked,delay)
-  float(1-i,blocked?(amount?'格挡 · −'+amount:'完全格挡'):'−'+amount,delay,ultimate)
+  float(1-i,blocked?(amount?(parried?'反制':'格挡')+' · −'+amount:'完全格挡'):'−'+amount,delay,ultimate)
 }
 function strikeEffect(i,ultimate,blocked,delay){
   const power=ultimate?4:Math.min(3,players[i].combo)
@@ -358,6 +492,15 @@ function float(i,text,delay=0,ultimate=false){
   box.onanimationend=()=>box.remove()
   $('.racers').append(box)
 }
+function hitTag(i,grade,text){
+  const tag=document.createElement('b')
+  tag.className='hitTag '+sides[i]+' '+grade
+  tag.textContent=text
+  tag.setAttribute('aria-hidden','true')
+  tag.onanimationend=()=>tag.remove()
+  $('.hitTag.'+sides[i])?.remove()
+  $('.racers').append(tag)
+}
 function pause(){
   if(phase==='paused'){
     phase='live'
@@ -395,7 +538,9 @@ function knockout(){
     soundLayer('triangle',196,49,.46,.095,.23)
     soundLayer('noise',1200,150,.38,.15,.23)
   }
-  $('.overlay').innerHTML='<div class="ko">'+(players.every(p=>!p.hp)?'DOUBLE KO':'KO!')+'</div>'
+  const both=players.every(p=>!p.hp)
+  const i=players[0].hp?0:1
+  $('.overlay').innerHTML=`<div class="ko">${both?'DOUBLE KO':'KO!'}<small>${both?'同帧终结 · 平局':'P'+(i+1)+' 终结一击 · '+players[i].finish}</small></div>`
 }
 function end(){
   const winner=players[0].hp===players[1].hp?-1:players[0].hp>0?0:1
@@ -421,6 +566,7 @@ function end(){
     <h1>${heading}</h1>
     ${series()?`<div class="seriesScore">P1　<b>${scoreText()}</b>　P2 <span>三局两胜</span></div>`:''}
     <p>${campaign()?`第 ${stage} / ${courses.length} 关 · ${config.name}`:config.play}　/　${config.topic==='全部'?'全部主题':config.topic}　/　${config.mode}</p>${campaign()?stageResult(winner):''}</div>
+    ${solo()?'':`<div class="matchRecap"><b>${config.battleMode}</b> · ${rushReport}${winner>=0?'　/　P'+(winner+1)+' 终结 · '+players[winner].finish:''}</div>`}
     <div class="duo results">${players.map((p,i)=>summary(p,i,winner)).join('')}</div>
     <div class="foot">${action}
     ${campaign()?'<button onclick="routeMap()">关卡地图</button>':'<button onclick="setup()">换人换词</button>'}${Object.values(historyBook).some(r=>r.miss)?'<button onclick="practice()">复习错词</button>':''}<button onclick="home()">回首页</button></div>`)
@@ -437,6 +583,7 @@ function summary(p,i,winner){
     <div class="who">${sprite(heroId(i))}<div><small>P${i+1} ${winner===i?' / WIN':''}</small><h2>${playerName(i)}</h2></div>
     <div class="rate">${accuracy}%<span>正确率</span></div></div>
     <div class="stats">${[['答对',p.hits+' / '+p.total],['最高连击',p.max],['有效伤害',p.damage],['剩余血量',p.hp]].map(([s,n])=>`<div>${s}<strong>${n}</strong></div>`).join('')}</div>
+    ${i&&solo()?'':`<p class="highlights">闪答 ${p.fast}　·　回炉改对 ${p.corrected.size}${tactical()?'　·　大招 '+p.casts+'　·　屏障 '+p.blocks:''}</p>`}
     ${wrongList(p)}
   </section>`
 }

@@ -34,7 +34,7 @@ function recordMatch(){
 function wrongList(p){
   if(!p.misses.size) return '<p>本局没有错词</p>'
   return `<div class="wrongList">${[...p.misses].map(([w,ok])=>
-    `<div><b>${w.en}</b>　${w.zh}<span class="${ok?'fixed':''}">${ok?'后来答对了':'还需练习'}</span></div>`).join('')}</div>`
+    `<div><b>${w.en}</b>　${w.zh}<span class="${ok?'fixed':''}">${ok?(p.corrected.has(w)?'回炉改对':'后来答对了'):'还需练习'}</span></div>`).join('')}</div>`
 }
 function library(filter='全部'){
   const learned=Object.values(historyBook), wrong=learned.filter(r=>r.miss).length
