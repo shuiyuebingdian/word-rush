@@ -7,6 +7,7 @@ const icons={
   next:'m6 5 7 7-7 7m8-14 7 7-7 7',
   book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
   bot:'M4 8h16v12H4z M12 8V3m-2 0h4M8 12v3m8-3v3M1 12v4m22-4v4',
+  link:'M9 15l6-6 M7 9l4-4Q16 0 20 4T19 13l-2 2 M17 15l-4 4Q8 24 4 20T5 11l2-2',
   cup:'M6 3h12v6a6 6 0 0 1-12 0z M6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v5m-5 1h10',
   play:'M6 4l14 8L6 20z',
   shuffle:'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3',
@@ -22,7 +23,7 @@ battleMusic.volume=musicLevel
 let musicEnabled=true
 
 function syncMusic(){
-  if(muted||!musicEnabled||document.hidden||!['count','live','skill'].includes(phase)){
+  if(muted||!musicEnabled||document.hidden||!['count','live','skill','online'].includes(phase)){
     battleMusic.pause()
   }else{
     soundReady()
@@ -215,8 +216,8 @@ function help(){
   <p>血量降至 35% 或以下时，答对可激活护盾，下一次受击最多抵消 150 点伤害。每人每局一次。</p>
   <p>普通题答对亮一格，答错保留能量。经典对战和单人模式集满三格自动追加 300 伤害。按 Esc 可暂停。</p>
   <p>双人每局首次双方都亮两格时，限时 ${rushMs/1000} 秒抢同一题。每人一次，抢错对手还能答。先答对重击 ${rushDamage} 点，${clashMs} 毫秒内都答对则攻击抵消。抢答不改变连击、能量，也不回血。</p>
-  <p><b>战术对战</b>　若有人先满三格，立即触发本局抢答。平时满能量后可保留或出招。P1 用 Q 放大招、W 开屏障，P2 用 U、I，也可点题板下方按钮。屏障 4 秒内最多吸收 360 伤害。回炉改对每词首次多打 40。</p>
-  <p>双人双方血量均不高于 35% 时进入决胜。战术对战中，敌方蓄力时答对普通题可抵消本次大招的 150 伤害。</p>
+  <p><b>战术对战</b>　若有人先满三格，立即触发首次抢答。之后双方每累计答对 8 道普通题（短局 6 道，决胜 4 道）再抢答，重击 220。短局和标准局最多 2 次，长局 3 次。后续抢答中，落后至少四分之一时，对手抢中后还有 0.8 秒答对抵消，最晚到本题结束。平时满能量后可保留或出招。P1 用 Q 放大招、W 开屏障，P2 用 U、I，也可点题板下方按钮。屏障 4 秒内最多吸收 360 伤害。回炉改对每词首次多打 40。</p>
+  <p>战术对战中，落后达到总血量的 25% 时答对普通题，回复总血量的 15%（上限 300），每人一次。双人双方血量均不高于 35% 时进入决胜。战术对战中，敌方蓄力时答对普通题可抵消本次大招的 150 伤害。</p>
   <button class="gold" onclick="this.closest('dialog').close()">知道了</button>`
   dialog.onclose=()=>dialog.remove()
   document.body.append(dialog)
@@ -239,7 +240,7 @@ function home(){
     <div class="english"><i></i>WORD RUSH<i></i></div></div>
     <div class="actions"><button aria-label="双人对战" class="gold mainplay" onclick="setup('双人对战')"><span class="vs">VS</span>双人对战 ${icon('next')}</button>
     <div class="modes"><button onclick="setup('挑战电脑')">${icon('bot')}挑战电脑</button><button aria-label="单人闯关" onclick="routeMap()">${icon('cup')}单人闯关${totalStars()?`<span class="badge">★ ${totalStars()}</span>`:''}</button></div>
-    <button class="library" onclick="library()">${icon('book')}高考词库 <span>${words.length} 词</span></button></div>
+    <div class="homeLinks"><button class="library" onclick="net.open()">${icon('link')}同网联机</button><button class="library" onclick="library()">${icon('book')}高考词库 <span>${words.length} 词</span></button><button class="library" onclick="historyPage()">${icon('cup')}战绩</button></div></div>
   </div>
   <footer>${keys.map((row,i)=>`<div class="${sides[i]}"><b>P${i+1}</b>${row.map(k=>`<kbd>${k}</kbd>`).join('')}</div>`).join('<span>同屏对战 · 限时抢答</span>')}</footer>`,'home')
 }
@@ -252,23 +253,27 @@ function choices(field,options){
 function setup(play=config.play){
   config.play=play
   stage=1
-  const categories=['全部',...Object.keys(topics)]
+  const categories=[...studyGroups.keys()].filter(t=>t!==bands[3])
   page(`${heading(play+' · 备战','home()')}
     <div class="setup duo">
     <section class="panel">
     ${!solo()?`<div class="modeSelect"><b>对战方式</b>${choices('battleMode',[['经典对战','经典对战'],['战术对战','战术对战']])}</div>
-    <p>${tactical()?'满三格自己选时机，放英雄大招或开屏障。错词回炉改对可反击。':'三格自动放大招，六位英雄伤害相同。'}</p>`:''}
+    <p>${tactical()?'三格手动放大招或开屏障。落后至少四分之一时，答对普通题回血 '+rallyHealth()+'，每人一次。':'三格自动放大招，所有英雄伤害相同。'}</p>`:''}
+    ${tactical()?`<div class="modeSelect"><b>陪练让分</b>${choices('coach',[[0,'关闭'],[1,'P1 让分'],[2,'P2 让分']])}</div>
+    <p>${config.coach?'P'+config.coach+' 的全部攻击降至 70%，适合陪练。':'实力悬殊时，可让较强的一方降低攻击力。'}</p>`:''}
     <h2>高考词汇</h2>
-    ${choices('topic',categories.map(t=>[t,(t==='全部'?'全部主题':t)+'<span>'+(t==='全部'?words.length:words.filter(x=>x.topic===t).length)+' 词</span>']))}
-    <p>自编高考常见词练习包，开局自动洗牌。</p>
+    ${choices('topic',categories.map(t=>[t,(t==='全部'?'全部主题':t)+'<span>'+studyGroups.get(t).length+' 词</span>']))}
+    <p>按主题或课标选词，全部含 12 个拓展词。</p>
     ${!solo()?'<h3>赛制</h3>'+choices('wins',[[1,'一局定胜负'],[2,'三局两胜']])+'<p>'+(series()?'先赢两局拿下系列赛，平局加赛。':'一局分胜负，赛后可以立即再战。')+'</p>':''}
     ${play==='挑战电脑'?'<h3>电脑难度</h3>'+choices('difficulty',[[1,'入门'],[2,'标准'],[3,'高手']]):''}
     </section>
     <section class="panel"><h2>对战规则</h2>
     <h3>题型</h3>${choices('mode',['英选中','中选英','看图','混合'].map(x=>[x,x]))}
-    <p>${['看图','混合'].includes(config.mode)?'优先出图题，无图时改为英选中。':''}${solo()?'答对即可攻击。':`双方同为两格${tactical()?'或一方先满三格':''}时，抢答同一题（每局一次，限 ${rushMs/1000} 秒）。`}</p>
+    <p>${pictureNote(config.topic,config.mode)}${solo()?'答对即可攻击。':`双方同为两格${tactical()?'或一方先满三格':''}时，抢答同一题（限 ${rushMs/1000} 秒）。${tactical()?'双方再答对 '+rushTarget()+' 题可再抢，每局最多 '+rushLimit()+' 次。':'每局一次。'}`}</p>
     <h3>对局长度</h3>${choices('hp',[[1200,'短局'],[2000,'标准'],[3000,'长局']])}
     <h3>${solo()?'每题':'普通题'}时间</h3>${choices('seconds',[5,8,10,15,0].map(n=>[n,n?n+' 秒':'不限时']))}
+    <h3>出题偏好</h3>${choices('priority',['均衡洗牌','复习优先'].map(t=>[t,t]))}
+    <p>${config.priority==='复习优先'?'前几题穿插本机错词、到期词和生词。':'每局重新打乱题序，错词在局内回炉。'}</p>
     <h3>英文读词</h3>${choices('speak',[[false,'关'],[true,'开']])}
     <p id="voice"></p></section></div>
     <div class="foot"><button class="gold next" onclick="selectHeroes()">选择英雄 ${icon('next')}</button></div>`)
@@ -300,14 +305,14 @@ function heroPanel(i){
     <div class="heroIntro"><div><small>${stage===courses.length?'BOSS':'STAGE 0'+stage} / 守关者</small><h2>${hero(1)[0]}</h2><em>${hero(1)[1]}</em><p>${icon('bolt')}${hero(1)[2]}</p></div>${sprite(config.rival)}</div>
     <h3>第 ${stage} 关 · ${config.name}</h3>
     <p>${config.topic==='全部'?'全部主题':config.topic} · ${config.mode} · ${config.seconds} 秒 / 题 · ${config.hp} HP</p>
-    <p>挑战三星　获胜 · 正确率 ≥80% · 连对 5 题</p>
+    <p>挑战三星　获胜 · 正确率 ≥80% · ${goalText(config)}</p>
     </section>`
   return `<section class="panel team ${sides[i]}">
     <div class="heroIntro"><div><small>P${i+1} / ${i&&config.play!=='双人对战'?'电脑':'玩家'}</small><h2>${hero(i)[0]}</h2>
     <em>${hero(i)[1]}</em><p>${icon('bolt')}${hero(i)[2]}</p></div>${sprite(picks[i])}</div>
     ${tactical()?`<div class="skillInfo"><b>${skillFor(i).description}</b><span>${skillKeys[i][0]} 大招 · 蓄力 ${(skillFor(i).delay||800)/1000} 秒　 /　${skillKeys[i][1]} 屏障 · 4 秒抵挡 360</span></div>`:''}
     <div class="roster">${heroes.map(([name],j)=>`<button aria-pressed="${picks[i]===j}" onclick="pick(${i},${j})">${sprite(j)}${name}</button>`).join('')}</div>
-    <div class="name"><input ${i&&solo()?'disabled':''} maxlength="8" aria-label="P${i+1} 昵称" placeholder="昵称（选填）" value="${i&&solo()?'电脑':escapeText(names[i])}" oninput="names[${i}]=this.value"><button onclick="pick(${i},(picks[${i}]+1+Math.floor(Math.random()*5))%6)">${icon('shuffle')}随机</button></div>
+    <div class="name"><input ${i&&solo()?'disabled':''} maxlength="8" aria-label="P${i+1} 昵称" placeholder="昵称（选填）" value="${i&&solo()?'电脑':escapeText(names[i])}" oninput="names[${i}]=this.value"><button onclick="pick(${i},(picks[${i}]+1+Math.floor(Math.random()*(heroes.length-1)))%heroes.length)">${icon('shuffle')}随机</button></div>
   </section>`
 }
 function pick(i,id){picks[i]=id;$$('.team')[i].outerHTML=heroPanel(i)}

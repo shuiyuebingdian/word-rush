@@ -257,6 +257,23 @@ const words = Object.entries(topics).flatMap(([topic, text]) =>
     return {en, zh, icon, topic}
   })
 )
+const bands=['基础词汇','高中必修','选择性必修','拓展词汇']
+const wordIndex=new Map(words.map(w=>[w.en,w]))
+for(const line of curriculumRows.trim().split('\n')){
+  const [band,en,zh,aliases='',icon]=line.split('|')
+  const w=wordIndex.get(en)||{en,zh,topic:bands[+band]}
+  w.band=bands[+band]
+  w.aliases=aliases
+  if(icon&&!w.icon)w.icon=icon
+  wordIndex.set(en,w)
+}
+for(const w of wordIndex.values()){
+  w.band??=bands[3]
+  w.aliases??=''
+  if(w.topic===w.band)words.push(w)
+}
+const studyGroups=new Map([['全部',words]])
+for(const group of [...Object.keys(topics),...bands])studyGroups.set(group,words.filter(w=>w.topic===group||w.band===group))
 const pictures = words.filter(w => w.icon)
 console.assert(new Set(words.map(w => w.en)).size === words.length && words.every(w => w.zh))
 
