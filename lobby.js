@@ -253,7 +253,6 @@ function choices(field,options){
 function setup(play=config.play){
   config.play=play
   stage=1
-  const categories=[...studyGroups.keys()].filter(t=>t!==bands[3])
   page(`${heading(play+' · 备战','home()')}
     <div class="setup duo">
     <section class="panel">
@@ -262,14 +261,14 @@ function setup(play=config.play){
     ${tactical()?`<div class="modeSelect"><b>陪练让分</b>${choices('coach',[[0,'关闭'],[1,'P1 让分'],[2,'P2 让分']])}</div>
     <p>${config.coach?'P'+config.coach+' 的全部攻击降至 70%，适合陪练。':'实力悬殊时，可让较强的一方降低攻击力。'}</p>`:''}
     <h2>高考词汇</h2>
-    ${choices('topic',categories.map(t=>[t,(t==='全部'?'全部主题':t)+'<span>'+studyGroups.get(t).length+' 词</span>']))}
-    <p>按主题或课标选词，全部含 12 个拓展词。</p>
+    ${choices('topic',[...studyGroups].map(([t,list])=>[t,t+'<span>'+list.length+' 词</span>']))}
+    <p>全部词汇包含 3,000 个课标词和 735 个拓展词。</p>
     ${!solo()?'<h3>赛制</h3>'+choices('wins',[[1,'一局定胜负'],[2,'三局两胜']])+'<p>'+(series()?'先赢两局拿下系列赛，平局加赛。':'一局分胜负，赛后可以立即再战。')+'</p>':''}
     ${play==='挑战电脑'?'<h3>电脑难度</h3>'+choices('difficulty',[[1,'入门'],[2,'标准'],[3,'高手']]):''}
     </section>
     <section class="panel"><h2>对战规则</h2>
-    <h3>题型</h3>${choices('mode',['英选中','中选英','看图','混合'].map(x=>[x,x]))}
-    <p>${pictureNote(config.topic,config.mode)}${solo()?'答对即可攻击。':`双方同为两格${tactical()?'或一方先满三格':''}时，抢答同一题（限 ${rushMs/1000} 秒）。${tactical()?'双方再答对 '+rushTarget()+' 题可再抢，每局最多 '+rushLimit()+' 次。':'每局一次。'}`}</p>
+    <h3>题型</h3>${choices('mode',questionModes.map(x=>[x,x]))}
+    <p>${solo()?'答对即可攻击。':`双方同为两格${tactical()?'或一方先满三格':''}时，抢答同一题（限 ${rushMs/1000} 秒）。${tactical()?'双方再答对 '+rushTarget()+' 题可再抢，每局最多 '+rushLimit()+' 次。':'每局一次。'}`}</p>
     <h3>对局长度</h3>${choices('hp',[[1200,'短局'],[2000,'标准'],[3000,'长局']])}
     <h3>${solo()?'每题':'普通题'}时间</h3>${choices('seconds',[5,8,10,15,0].map(n=>[n,n?n+' 秒':'不限时']))}
     <h3>出题偏好</h3>${choices('priority',['均衡洗牌','复习优先'].map(t=>[t,t]))}
@@ -294,7 +293,7 @@ function englishVoice(){return window.speechSynthesis?.getVoices().find(v=>v.lan
 window.speechSynthesis?.addEventListener('voiceschanged',voiceNotice)
 function speak(p){
   if(solo()&&p===players[1])return
-  if(!config.speak||muted||p.mode==='中选英'||!englishVoice())return
+  if(!config.speak||muted||p.mode==='中译英'||!englishVoice())return
   const u=new SpeechSynthesisUtterance(p.word.en)
   u.voice=englishVoice()
   u.lang=u.voice.lang
@@ -304,7 +303,7 @@ function heroPanel(i){
   if(i&&campaign())return `<section class="panel team right boss">
     <div class="heroIntro"><div><small>${stage===courses.length?'BOSS':'STAGE 0'+stage} / 守关者</small><h2>${hero(1)[0]}</h2><em>${hero(1)[1]}</em><p>${icon('bolt')}${hero(1)[2]}</p></div>${sprite(config.rival)}</div>
     <h3>第 ${stage} 关 · ${config.name}</h3>
-    <p>${config.topic==='全部'?'全部主题':config.topic} · ${config.mode} · ${config.seconds} 秒 / 题 · ${config.hp} HP</p>
+    <p>${config.topic} · ${config.mode} · ${config.seconds} 秒 / 题 · ${config.hp} HP</p>
     <p>挑战三星　获胜 · 正确率 ≥80% · ${goalText(config)}</p>
     </section>`
   return `<section class="panel team ${sides[i]}">

@@ -1,6 +1,7 @@
 const keys = [['A','S','D','F'],['J','K','L',';']]
 const sides = ['left','right']
-const freePlay = {topic:'全部',mode:'英选中',hp:1200,seconds:10,speak:false,play:'双人对战',difficulty:2,wins:1,battleMode:'经典对战',coach:0,priority:'均衡洗牌'}
+const questionModes=['英译中','中译英']
+const freePlay = {topic:'全部词汇',mode:'英译中',hp:1200,seconds:10,speak:false,play:'双人对战',difficulty:2,wins:1,battleMode:'经典对战',coach:0,priority:'均衡洗牌'}
 let config=freePlay
 let stage=1
 const scores=[0,0]
@@ -19,19 +20,9 @@ const shuffled = list => {
   }
   return a
 }
-// 牌堆从末尾抽取。看图优先用有图的词，保留组内原来的复习顺序。
-function prioritizePictures(deck){
-  return config.mode==='看图'?deck.sort((a,b)=>Number(!!a.icon)-Number(!!b.icon)):deck
-}
-function pictureNote(group,mode){
-  if(mode==='混合')return '无图时，图题改为英选中。'
-  if(mode!=='看图')return ''
-  const count=studyGroups.get(group).filter(w=>w.icon).length
-  return count?'本组有 '+count+' 个图示，优先出图题，用完改为英选中。':'本组暂无图示，使用英选中。可切到全部主题练看图。'
-}
 function newQuestion(player) {
   if(!player.deck.length) {
-    player.deck = prioritizePictures(learningDeck(player))
+    player.deck = learningDeck(player)
     if(player.deck.at(-1)===player.word) player.deck.unshift(player.deck.pop())
   }
   const due=player.retry.findIndex(item=>item.after<=player.total)
@@ -42,11 +33,11 @@ function newQuestion(player) {
   if(solo() && player===players[1]) player.think=3900-850*level()+Math.random()*850
   player.pick = null
 }
-// 速度只影响表现。中选英要扫读四个英文选项，长词多给一点时间。
+// 速度只影响表现。中译英要扫读四个英文选项，长词多给一点时间。
 function quickLimit(q){
-  const letters=q.mode==='中选英'?q.options.join('').length:q.word.en.length
-  const base=q.mode==='看图'?950:q.mode==='中选英'?1250:1150
-  return base+Math.min(1100,letters*(q.mode==='中选英'?25:55))
+  const letters=q.mode==='中译英'?q.options.join('').length:q.word.en.length
+  const base=q.mode==='中译英'?1250:1150
+  return base+Math.min(1100,letters*(q.mode==='中译英'?25:55))
 }
 // 近义项、大小写变体和同形词不互作选项。始终给足 4 个可辨识的选择。
 const confusable=[
@@ -93,7 +84,17 @@ const confusable=[
   'shake wave','mean means meaning','tool instrument equipment','change exchange',
   'amount quantity number','earth soil','anyhow anyway','fair equal',
   'friend friendly','eye sight vision','fault blame','advice suggestion tip',
-  'novel fiction'
+  'novel fiction','plane aeroplane aircraft jet','cab taxi','truck lorry','baggage luggage',
+  'ping-pong table_tennis','sunlight sunshine','salesgirl saleswoman','human human_being person',
+  'assist help aid assistance','abundant plentiful','exact precise accurate','electric electrical',
+  'frighten scare terrify','appreciation gratitude','cheerful happy delighted pleased joyful',
+  'mad foolish silly stupid','weakness drawback disadvantage shortcoming','apparent obvious evident',
+  'homeland motherland','lately recently','construct build','ought ought_to should',
+  'freeway highway','supper dinner','swap exchange','sickness illness disease','hardworking diligent',
+  'complain complaint','important importance significance','organise organization','practice exercise drill',
+  'spokesman spokeswoman speaker','instruct teach','quarrel argument dispute','wealthy rich',
+  'translator interpreter','flame fire','consume eat','entire whole','tasty delicious','cautious careful',
+  'able capable','achieve accomplish complete finish','accumulate collect gather','powerful strong'
 ].map(group=>new Set(group.split(' ').map(w=>w.replaceAll('_',' '))))
 function distractors(w,field,bank){
   const picks=new Set(),similar=confusable.filter(g=>g.has(w.en))
@@ -107,34 +108,32 @@ function distractors(w,field,bank){
     picks.add(candidate)
   }
   for(let i=0;i<30&&picks.size<3;i++)consider(bank[Math.floor(Math.random()*bank.length)])
-  if(picks.size<3)for(const x of field==='icon'?pictures:words){
+  if(picks.size<3)for(const x of words){
     consider(x)
     if(picks.size===3)break
   }
   return [...picks]
 }
 function questionFor(w){
-  let mode = config.mode
-  if(mode==='混合') mode = shuffled(['英选中','中选英','看图'])[0]
-  if(mode==='看图' && !w.icon) mode = '英选中'
-  const field = mode==='看图'?'icon':mode==='中选英'?'en':'zh'
-  const options = distractors(w,field,mode==='看图'?pictures:pool)
+  const mode=config.mode
+  const field=mode==='中译英'?'en':'zh'
+  const options=distractors(w,field,pool)
   const choices=shuffled([...options,w[field]])
-  return {word:w,mode,options:choices,correct:choices.indexOf(w[field]),prompt:mode==='中选英'?w.zh:w.en}
+  return {word:w,mode,options:choices,correct:choices.indexOf(w[field]),prompt:mode==='中译英'?w.zh:w.en}
 }
 function sharedQuestion(){
   const candidates=shuffled(pool.filter(w=>players.every(p=>p.word!==w)))
   const decks=players.map(p=>new Set(p.deck))
   const fresh=candidates.filter(w=>decks.every(deck=>deck.has(w)))
   const list=fresh.length?fresh:candidates
-  const word=(config.mode==='看图'&&list.find(w=>w.icon))||list[0]
+  const word=list[0]
   for(const p of players) p.deck=p.deck.filter(w=>w!==word)
   return questionFor(word)
 }
 function card(player,i) {
   return `<section class="board ${sides[i]}"><div class="meta"><span>${i&&solo()?'电脑':'P'+(i+1)} · ${player.mode} ${player.review?'· 错词回炉':''}</span><b class="signal"></b><span class="seconds"></span></div>
     <div class="question ${player.prompt.length>11?'long':''}">${player.prompt}</div>
-    <div class="answers ${player.mode==='看图'?'pictures':''}">${player.options.map((v,j)=>
+    <div class="answers">${player.options.map((v,j)=>
       `<button ${i&&solo()?'disabled':''} data-side="${i}" data-option="${j}"><kbd>${keys[i][j]}</kbd>${v}</button>`).join('')}</div>
     <div class="feedback"></div></section>`
 }

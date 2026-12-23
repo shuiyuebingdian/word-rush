@@ -1,6 +1,5 @@
-// 自行选编的高考英语练习词。每个词只取一个常见义项。
-const topics = {
-  学习与成长: `
+// 沿用早期词条的释义和图示，课标和拓展词汇分开维护。
+const originalGlosses=new Map(`
 ability 能力
 achieve 实现
 acquire 习得
@@ -14,11 +13,9 @@ aware 意识到的
 average 平均的
 challenge 挑战
 concentrate 集中注意力
-confident 自信的
 creative 有创造力的
 curious 好奇的
 determine 决定
-diligent 勤奋的
 effort 努力
 encourage 鼓励
 evidence 证据
@@ -49,8 +46,6 @@ strategy 策略
 success 成功
 talent 天赋
 university 大学
-`,
-  自然与环境: `
 agriculture 农业
 animal 动物
 atmosphere 大气层
@@ -79,7 +74,6 @@ habitat 栖息地
 island 岛屿 🏝️
 lake 湖泊
 leaf 叶子 🍃
-lightning 闪电 ⚡
 moon 月亮 🌙
 mountain 山 ⛰️
 natural 自然的
@@ -98,9 +92,6 @@ star 星星 ⭐
 sun 太阳 ☀️
 temperature 温度
 tree 树 🌳
-wildlife 野生动植物
-`,
-  社会与交流: `
 accept 接受
 admit 承认
 advertise 做广告
@@ -111,7 +102,6 @@ announce 宣布
 apologize 道歉
 appreciate 欣赏
 argue 争论
-arrange 安排
 audience 观众
 benefit 益处
 celebrate 庆祝
@@ -120,13 +110,11 @@ communicate 交流
 community 社区
 compete 竞争
 complain 抱怨
-contribute 贡献
 cooperate 合作
 culture 文化
 custom 习俗
 describe 描述
 discuss 讨论
-economy 经济
 education 教育
 equal 平等的
 exchange 交换
@@ -149,8 +137,6 @@ respect 尊重
 responsibility 责任
 tradition 传统
 volunteer 志愿者
-`,
-  科技与生活: `
 advance 进步
 advantage 优势
 airport 机场
@@ -199,8 +185,6 @@ train 火车 🚆
 transport 运输
 umbrella 雨伞 ☂️
 vehicle 交通工具
-`,
-  情绪与健康: `
 active 积极的
 admire 钦佩
 afraid 害怕的
@@ -213,7 +197,6 @@ calm 镇静的
 careful 小心的
 comfortable 舒适的
 courage 勇气
-delighted 高兴的
 diet 日常饮食
 disappointed 失望的
 disease 疾病
@@ -233,47 +216,34 @@ lonely 孤独的
 mental 精神上的
 nervous 紧张的
 pain 疼痛
-peaceful 宁静的
-physical 身体的
 pleasure 快乐
 positive 乐观的
 pressure 压力
 proud 自豪的
 recover 恢复健康
 relax 放松
-satisfied 满意的
 sleep 睡眠
 strength 力量
-surprised 惊讶的
 swim 游泳 🏊
 tennis 网球 🎾
 tired 疲倦的
 weight 重量
-`
-}
-const words = Object.entries(topics).flatMap(([topic, text]) =>
-  text.trim().split('\n').map(line => {
-    const [en, zh, icon] = line.split(' ')
-    return {en, zh, icon, topic}
-  })
-)
+`.trim().split('\n').map(line=>{
+  const [en,zh,icon]=line.split(' ')
+  return [en,{zh,icon}]
+}))
 const bands=['基础词汇','高中必修','选择性必修','拓展词汇']
+const words=curriculumRows.trim().split('\n').map(line=>{
+  const [level,en,zh,aliases='',icon]=line.split('|')
+  const original=originalGlosses.get(en)
+  return {en,zh:original?.zh||zh,icon:original?.icon||icon,aliases,band:bands[level]}
+})
+for(const line of extensionRows.trim().split('\n')){
+  const [en,zh,aliases='',icon]=line.split('|')
+  words.push({en,zh,aliases,icon,band:'拓展词汇'})
+}
 const wordIndex=new Map(words.map(w=>[w.en,w]))
-for(const line of curriculumRows.trim().split('\n')){
-  const [band,en,zh,aliases='',icon]=line.split('|')
-  const w=wordIndex.get(en)||{en,zh,topic:bands[+band]}
-  w.band=bands[+band]
-  w.aliases=aliases
-  if(icon&&!w.icon)w.icon=icon
-  wordIndex.set(en,w)
-}
-for(const w of wordIndex.values()){
-  w.band??=bands[3]
-  w.aliases??=''
-  if(w.topic===w.band)words.push(w)
-}
-const studyGroups=new Map([['全部',words]])
-for(const group of [...Object.keys(topics),...bands])studyGroups.set(group,words.filter(w=>w.topic===group||w.band===group))
-const pictures = words.filter(w => w.icon)
-console.assert(new Set(words.map(w => w.en)).size === words.length && words.every(w => w.zh))
-
+const studyGroups=new Map([['全部词汇',words]])
+for(const band of bands)studyGroups.set(band,words.filter(w=>w.band===band))
+const pictures=words.filter(w=>w.icon)
+console.assert(wordIndex.size===words.length && words.every(w=>w.zh&&w.band))

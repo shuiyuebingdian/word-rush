@@ -1,13 +1,13 @@
 const courses=[
-  {name:'起跑线',topic:'学习与成长',mode:'英选中',seconds:15,hp:1200,difficulty:1,rival:2},
-  {name:'云海寻踪',topic:'自然与环境',mode:'看图',seconds:10,hp:1200,difficulty:1,rival:1},
-  {name:'心跳加速',topic:'情绪与健康',mode:'中选英',seconds:10,hp:1200,difficulty:2,rival:4},
-  {name:'霓虹之城',topic:'科技与生活',mode:'混合',seconds:8,hp:2000,difficulty:2,rival:3},
-  {name:'闪电接力',topic:'社会与交流',mode:'英选中',seconds:5,hp:2000,difficulty:2,rival:5},
-  {name:'巅峰对决',topic:'全部',mode:'混合',seconds:8,hp:3000,difficulty:3,rival:0},
-  {name:'霜桥试炼',topic:'高中必修',mode:'英选中',seconds:8,hp:2000,difficulty:2,rival:6,fastGoal:4},
-  {name:'烈日拳馆',topic:'选择性必修',mode:'中选英',seconds:8,hp:2000,difficulty:2,rival:7,comboGoal:6},
-  {name:'弦月之巅',topic:'选择性必修',mode:'混合',seconds:5,hp:3000,difficulty:3,rival:8,fastGoal:6}
+  {name:'起跑线',topic:'基础词汇',mode:'英译中',seconds:15,hp:1200,difficulty:1,rival:2},
+  {name:'云海寻踪',topic:'基础词汇',mode:'英译中',seconds:10,hp:1200,difficulty:1,rival:1},
+  {name:'心跳加速',topic:'基础词汇',mode:'中译英',seconds:10,hp:1200,difficulty:2,rival:4},
+  {name:'霓虹之城',topic:'高中必修',mode:'中译英',seconds:8,hp:2000,difficulty:2,rival:3},
+  {name:'闪电接力',topic:'高中必修',mode:'英译中',seconds:5,hp:2000,difficulty:2,rival:5},
+  {name:'巅峰对决',topic:'全部词汇',mode:'中译英',seconds:8,hp:3000,difficulty:3,rival:0},
+  {name:'霜桥试炼',topic:'高中必修',mode:'英译中',seconds:8,hp:2000,difficulty:2,rival:6,fastGoal:4},
+  {name:'烈日拳馆',topic:'选择性必修',mode:'中译英',seconds:8,hp:2000,difficulty:2,rival:7,comboGoal:6},
+  {name:'弦月之巅',topic:'选择性必修',mode:'英译中',seconds:5,hp:3000,difficulty:3,rival:8,fastGoal:6}
 ]
 const goalText=c=>c.fastGoal?'闪答 '+c.fastGoal+' 题':'连对 '+(c.comboGoal||5)+' 题'
 const progressKey='word-rush-stars-v1'
@@ -38,7 +38,7 @@ function routeMap(){
       const open=unlocked(i)
       return `<button class="course ${i===next?'current':''}" data-course="${i+1}" style="--accent:${heroes[c.rival][3]}" ${open?'':'disabled'} onclick="enterStage(${i+1})">
         <div class="courseInfo"><small>${i===courses.length-1?'BOSS':'STAGE 0'+(i+1)}</small>
-        <b>${c.name}</b><span>${c.topic==='全部'?'全部主题':c.topic} · ${c.mode}</span>
+        <b>${c.name}</b><span>${c.topic} · ${c.mode}</span>
         <span>${c.seconds} 秒 / 题　${c.hp} HP</span><span class="starGoal">★ ${goalText(c)}</span></div>${sprite(c.rival)}
         <div class="courseBottom">${stars(medals[i])}<span>${open?(medals[i]?'再挑战':'开始挑战'):'未解锁'} ${open?icon('next'):''}</span></div>
       </button>`

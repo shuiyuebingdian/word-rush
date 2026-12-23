@@ -38,9 +38,8 @@ const net=(()=>{
       <p>每题 5 秒，先答对得 1 分，相差不到 120 毫秒则抵消。先到 5 分即胜，9 题后平分加赛至多 3 题。英雄仅影响外观。</p>
       <div class="roomOptions">
         <div><h3>我是房主</h3>
-          <div class="roomFields"><select aria-label="联机词库" id="netTopic">${[...studyGroups.keys()].map(t=>`<option value="${t}">${t==='全部'?'全部主题':t}</option>`).join('')}</select>
-          <select aria-label="联机题型" id="netMode"><option>英选中</option><option>中选英</option><option>混合</option><option>看图</option></select></div>
-          <p id="pictureNote" aria-live="polite" hidden></p>
+          <div class="roomFields"><select aria-label="联机词库" id="netTopic">${[...studyGroups.keys()].map(t=>`<option value="${t}">${t}</option>`).join('')}</select>
+          <select aria-label="联机题型" id="netMode">${questionModes.map(mode=>`<option>${mode}</option>`).join('')}</select></div>
           <button class="${invite?'':'gold'}" id="createRoom">创建房间</button></div>
         <div><h3>朋友已开房</h3><input type="text" inputmode="numeric" maxlength="6" autocomplete="off" id="roomCode" placeholder="六位房间号" aria-label="六位房间号" value="${invite}">
           <button class="${invite?'gold':''}" id="joinRoom">加入房间</button></div>
@@ -51,11 +50,6 @@ const net=(()=>{
       selected=Number(b.dataset.hero)
       $$('.roster button').forEach(el=>el.setAttribute('aria-pressed',el===b))
     })
-    $('#netTopic').onchange=$('#netMode').onchange=()=>{
-      const message=pictureNote($('#netTopic').value,$('#netMode').value)
-      $('#pictureNote').textContent=message
-      $('#pictureNote').hidden=!message
-    }
     $('#createRoom').onclick=()=>enter('create')
     $('#joinRoom').onclick=()=>enter('join')
     $('#roomCode').onkeydown=e=>{if(e.key==='Enter')enter('join')}
@@ -194,7 +188,7 @@ const net=(()=>{
         `<section class="panel netBoard ${sides[s.side]}">
           <div class="meta"><b>${q.mode}　·　你是 P${s.side+1}</b><span class="netTimer"></span></div>
           <h2 class="question">${escapeText(q.prompt)}</h2>
-          <div class="answers ${q.mode==='看图'?'pictures':''}">${q.options.map((option,j)=>
+          <div class="answers">${q.options.map((option,j)=>
             `<button data-answer="${j}" ${round?'disabled':''} class="${round?(j===s.key?'good':j===s.pick?'bad':''):''}"><kbd>${keys[0][j]}</kbd>${escapeText(option)}</button>`).join('')}</div>
           <div class="netHint" aria-live="polite">${round?resultLabel(round)+'　·　'+round.en+' '+round.zh:''}</div>
         </section>`}

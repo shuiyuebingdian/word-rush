@@ -1,4 +1,7 @@
 const storageKey='word-rush-progress-v1'
+// 这三个旧词不在本轮清单中，继续保留存档和 XP，不加入复习队列。
+const retiredKeys=['diligent','satisfied','surprised']
+const retiredBook=Object.create(null)
 let historyBook=Object.create(null), saved=true
 const dayNumber=(date=new Date())=>Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000)
 const intervals=[1,3,7,15,30]
@@ -7,9 +10,10 @@ const mastered=r=>r?.box>=3&&!r.miss
 try{
   const data=JSON.parse(localStorage.getItem(storageKey))
   if(data && typeof data==='object' && !Array.isArray(data)){
-    for(const {en} of words){
+    for(const en of [...wordIndex.keys(),...retiredKeys]){
       const r=data[en]
       if(r && Number.isSafeInteger(r.total) && r.total>0 && Number.isSafeInteger(r.right) && r.right>=0 && r.right<=r.total){
+        if(!wordIndex.has(en)){retiredBook[en]=r;continue}
         historyBook[en]={total:r.total,right:r.right,miss:!!r.miss,
           box:Number.isInteger(r.box)&&r.box>0&&r.box<=intervals.length?r.box:0,
           due:Number.isInteger(r.due)&&r.due<=dayNumber()+30?r.due:0,
@@ -19,7 +23,7 @@ try{
   }
 }catch{saved=false}
 function saveBook(){
-  try{localStorage.setItem(storageKey,JSON.stringify(historyBook));saved=true}
+  try{localStorage.setItem(storageKey,JSON.stringify({...retiredBook,...historyBook}));saved=true}
   catch{saved=false}
 }
 function learn(w,ok){
@@ -78,18 +82,18 @@ function learningSummary(){
   const learned=Object.values(historyBook),today=dayNumber()
   return {total:learned.length,wrong:learned.filter(r=>r.miss).length,due:learned.filter(r=>dueToday(r,today)).length,
     today:learned.filter(r=>r.last===today).length,solid:learned.filter(mastered).length,
-    xp:learned.reduce((v,r)=>v+Math.min(5,r.right),0)}
+    xp:learned.concat(Object.values(retiredBook)).reduce((v,r)=>v+Math.min(5,r.right),0)}
 }
 function levelBar(stats){
   const next=(Math.floor(stats.xp/50)+1)*50
   return `<div class="levelBar"><div><b>Lv. ${next/50}</b>　${stats.xp} XP<span>距升级 ${next-stats.xp} XP</span></div>
     <progress value="${stats.xp%50}" max="50"></progress></div>`
 }
-function library(filter='全部'){
+function library(filter='全部词汇'){
   const stats=learningSummary()
   const daily=dailyWords(words)
   const badges=[['初次出击',stats.total>=1],['今日十词',stats.today>=10],['百词挑战',stats.total>=100],['稳记五十',stats.solid>=50]]
-  const choices=['全部','待复习','今日到期','已巩固',...Object.keys(topics),...bands]
+  const choices=[...studyGroups.keys(),'待复习','今日到期','已巩固']
   page(`${heading('高考词库','home()')}<section class="panel libraryPanel">
     <div class="bookHead"><div><small>WORD BANK</small><h2>练过 ${stats.total} / ${words.length} 词　待复习 ${stats.wrong} 词</h2></div>
     <div class="drillButtons">${stats.wrong?'<button onclick="practice()">练习错词</button>':''}
@@ -98,7 +102,7 @@ function library(filter='全部'){
       <div class="badges">${badges.map(([title,ok])=>`<span class="${ok?'earned':''}">${ok?'★':'☆'} ${title}</span>`).join('')}</div></div>
       <div class="progressStats">${[['今日练过',stats.today],['到期含错词',stats.due],['已巩固',stats.solid]].map(([k,v])=>`<div><strong>${v}</strong>${k}</div>`).join('')}</div></div>
     <details class="learnInfo"><summary>复习安排与词库来源</summary><p>到期后答对，依次间隔 1、3、7、15、30 天复习。连续通过 3 次到期学习记为已巩固，答错会重新安排。每词前五次答对各得 1 XP，每 50 XP 升一级。今日练习优先安排错词和到期词，穿插生词。</p>
-    <p>依据教育部《普通高中英语课程标准》（2017 年版 2020 年修订）附录 2 的 3,000 个词头，另保留 12 个原练习词。释义为自编常见义。部分词采用美式拼写，搜索也支持课标中的其他写法。</p></details>
+    <p>全部词汇共 3,735 词。3,000 个课标词头依据《普通高中英语课程标准》（2017 年版 2020 年修订）附录 2 整理，另有 735 个拓展词汇来自补充词表。释义为自编常见义。部分词采用美式拼写，搜索也支持课标中的其他写法。</p></details>
     <p>${saved?'学习记录保存在本机，同屏双人共用。':'浏览器存储不可用，进度仅本次有效。'}</p>
     <div class="filters"><input class="search" type="search" placeholder="搜索单词、其他拼写或释义" aria-label="搜索单词或释义">
     <select aria-label="筛选词汇">${choices.map(t=>`<option ${filter===t?'selected':''}>${t}</option>`).join('')}</select></div>

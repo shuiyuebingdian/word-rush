@@ -373,9 +373,14 @@ footer{display:none}
 .rushing .board{border-color:#ffcc56;box-shadow:inset 0 4px 0 #ffcc56,0 0 18px #ffbe2438;background:linear-gradient(155deg,#362354,#101736 75%)}
 .rushing .question,.rushing .seconds:not(.urgent){color:#ffe779}
 .rushing .seconds{font-variant-numeric:tabular-nums;font-weight:900}
+.rushing .board.chaser{border-color:#64f9ed;box-shadow:inset 0 4px #64f9ed,0 0 16px #35f2ee55;background:linear-gradient(155deg,#134558,#101736 75%)}
+.rushing .chaser .feedback,.rushing .chaser .seconds{color:#82fff3;font-weight:900}
+.rushing .chaser .seconds.urgent:before{height:8px}
 .rushing .rules:before{content:none}
-.rushing .board:has(.bad) button:disabled:not(.bad,.good){opacity:.5}
+.rushing .board:has(.bad) button:disabled:not(.bad,.good),
+.rushing .board:not(:has(.good)) button:disabled:not(.bad){opacity:.5}
 .clash{left:50%;--accent:#ffbd32;--delay:105ms;--power:1.5;z-index:1}
+.rushing .rushBanner{z-index:2}
 .clash .trail:first-child{color:#ff633b}
 .clash .trail:nth-child(2){left:48%;right:auto;scale:-1 1;color:#48eaff}
 @media(max-width:740px), (max-height:600px){
@@ -728,8 +733,9 @@ footer{display:none}
   .netHint{font-size:13px;margin:6px 0}
 }
 
-.setup .panel:first-child .choices:has([data-field=topic]){grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.setup .panel:first-child .choices:has([data-field=topic]){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .setup .choices [data-field=topic]{justify-content:center;padding:10px 13px;gap:5px}
+.setup .choices [data-field=topic]:first-child{min-height:44px;grid-column:1/-1;flex-direction:row;align-items:center;gap:12px}
 @media(min-width:950px) and (max-height:850px){
   .setup .choices [data-field=topic]{padding:7px 10px}
   .setup .panel h2{margin:8px 0}
@@ -803,3 +809,68 @@ footer{display:none}
 .heroHistory .sprite{width:58px}
 
 .matchRecap span{display:inline-block;margin-block:2px;padding:0 7px;border-radius:5px;background:#0a173ada;color:#dae8ff}
+
+/* 同屏竖放。两边从屏幕中线向自己依次看到战场、题卡和技能。 */
+.scene{display:contents}
+.duel .opposite{display:none}
+@media (orientation:portrait){
+  .battle.duel{
+    --arena:min(17.5dvh,28vw + 48px);
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr var(--arena) var(--arena) 1fr;
+    height:100dvh;padding: max(3px,env(safe-area-inset-top)) 0 max(3px,env(safe-area-inset-bottom))
+  }
+  .duel .boards{display:contents}
+  .duel .boards> *{grid-row:4;margin:3px clamp(5px,1.6vw,16px) 0}
+  .duel .boards>.left{grid-row:1;margin-block:0 3px;transform:rotate(180deg)}
+  .duel .rules{display:none}
+  .duel .stadium{grid-row:3;min-height:0;height:auto;border-top:1px solid #6896e1}
+  .duel .stadium.opposite{display:block;grid-row:2;transform:rotate(180deg)}
+  .duel .hud{padding:4px 2vw;gap:6px;font-size:clamp(11px,1.45dvh,18px)}
+  .duel .track{margin:3px 0;height:clamp(10px,1.7dvh,22px)}
+  .duel .centerHud{gap:2px}
+  .duel .pause{width:clamp(32px,4.5dvh,46px);height:clamp(32px,4.5dvh,46px)}
+  .duel .score{padding:1px 5px;font-size:12px}
+  .duel .racers{--size:min(22vw,11dvh);--floor:.8dvh}
+  .duel .points{font-size:clamp(20px,3dvh,36px)}
+  .duel .points.left{left:21%}
+  .duel .points.right{left:79%}
+  .duel .rushBanner:not(:empty){bottom:5%;z-index:2}
+  .duel .rushBanner b{font-size:clamp(14px,2dvh,28px)}
+  .duel .rushBanner span{padding:4px;font-size:clamp(10px,1.35dvh,16px)}
+  .duel .board{padding:6px 9px 3px;min-width:0}
+  .duel .board .question{margin:2px 0;line-height:1.36;font-size:clamp(17px,2.9dvh,36px)}
+  .duel .feedback{min-height:1.3em;height:auto;margin:2px 0;font-size:clamp(11px,1.5dvh,16px)}
+  .duel .answers{gap:5px;grid-auto-rows:1fr}
+  .duel .answers button{min-height:clamp(48px,7dvh,88px);padding:3px 5px}
+  .duel .skillBar button{min-height:44px}
+  .duel .overlay[data-count]:not([data-count=""]):before{content:attr(data-count);transform:rotate(180deg)}
+  .duel .scene{display:grid;place-items:center;width:100%;height:100%}
+  .duel .scene.opposite{transform:rotate(180deg)}
+  .duel .overlay:has(.scene){grid-template-rows:1fr 1fr}
+  .duel .burst{height:21dvh;font-size:min(7vw,5dvh)}
+  .duel .burst .sprite{width:min(30vw,20dvh)}
+  .duel .ko{font-size:min(14vw,10dvh)}
+}
+@media (orientation:portrait) and (max-height:790px){
+  .battle.duel{--arena:16dvh}
+  .duel .racers{--size:8dvh}
+  .duel .hud{padding-block:2px;font-size:10px}
+  .duel .centerHud{display:flex}
+  .duel .track{margin:1px 0}
+  .duel .board{padding:3px 6px 1px}
+  .duel .board .question{margin:1px 0}
+  .duel .station,.duel .answers{gap:3px}
+  .duel .answers button{min-height:44px;font-size:14px}
+  .duel .pictures button{font-size:22px}
+  .duel .feedback{margin:0}
+  .duel .rushBanner span{padding:2px 3px}
+}
+@media (orientation:portrait) and (max-height:620px){
+  .battle.duel.tactics{--arena:max(78px,50dvh - 204px)}
+  .tactics .racers{--size:min(8dvh, var(--arena) - 39px);--floor:3px}
+  .duel .board .question{font-size:16px}
+  .duel .hud{line-height:1.1}
+  .duel .rushBanner:not(:empty){bottom:2px}
+  .duel .rushBanner b{font-size:13px}
+  .duel .rushBanner span{font-size:10px}
+}
